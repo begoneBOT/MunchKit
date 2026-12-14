@@ -26,14 +26,18 @@ test("Bad preference types cannot block search, keyboard launch or recents", (t)
   const { q, w, titles } = app(t, { pins: {}, recent: 12 });
   const key = (key) =>
     w.document.dispatchEvent(
-      new w.KeyboardEvent("keydown", { key, bubbles: true }),
+      new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
     );
   key("/");
   assert.equal(w.document.activeElement, q("#search"));
   q("#search").value = "formatter JSON";
   q("#search").dispatchEvent(new w.Event("input"));
   assert.deepEqual(titles(), ["JSON formatter"]);
-  key("Enter");
+  assert.equal(
+    key("Enter"),
+    false,
+    "Enter must not activate the newly focused Close button",
+  );
   assert.equal(q("#title").textContent, "JSON formatter");
   q("#close").click();
   q("#home").click();

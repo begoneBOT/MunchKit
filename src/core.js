@@ -1,6 +1,7 @@
 import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import Papa from "papaparse";
-import { PDFDocument, degrees } from "pdf-lib";
+// esbuild inlines this module in the offline file, but initializes it on demand.
+const pdfEngine = () => import("./pdf-engine.js");
 export function pages(input, total) {
   if (!input.trim()) input = "1-" + total;
   const out = [];
@@ -22,6 +23,7 @@ export function pages(input, total) {
 // Reuse the parse done to show the page count while this File is selected.
 const inspected = new WeakMap();
 async function loadPDF(file) {
+  const { PDFDocument } = await pdfEngine();
   try {
     return await PDFDocument.load(await file.arrayBuffer());
   } catch {
@@ -39,6 +41,7 @@ export async function pdfPageCount(file) {
 }
 
 export async function pdfWork(action, files, setting, progress = () => {}) {
+  const { PDFDocument, degrees } = await pdfEngine();
   const doc = await PDFDocument.create();
   for (const [index, f] of files.entries()) {
     progress(index, files.length);

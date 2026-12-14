@@ -23,6 +23,7 @@ This first release has 31 tools. Inspired by [Jellykit](https://jellykit.site/),
 
 ## Tips
 
+- Type a query and press **Enter** to open the first match. On the web, use the browser's Back button to return to the results.
 - Use the picker or drop files inside a tool. The image tools also accept pasted photos in browsers that expose clipboard images.
 - Use the arrows beside files to reorder a PDF merge or photo collection. Check the page count before extracting a range.
 - Image previews use up to 1280 pixels on their longest side. Check the displayed output dimensions before downloading. Export uses the selected dimensions, up to 32 megapixels.
@@ -36,6 +37,8 @@ Use standard unencrypted PDFs. Forms, signatures and annotations may change in t
 
 ## Development
 
+The PDF engine initializes on the first PDF operation. Its code stays inside the HTML file so the offline copy works without a connection. The build checks for unexpected script dependencies.
+
 Use Node.js 24 or newer and npm.
 
 ```sh
@@ -47,3 +50,7 @@ npm test
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
 The app code is MIT licensed. See [credits](docs/credits.txt) for the licenses of bundled dependencies and fonts.
+
+## Research
+
+[Student access to practice tools](research/student-access.md) documents a problem under investigation. MunchRecall is a proposal and is outside the current 31-tool release.

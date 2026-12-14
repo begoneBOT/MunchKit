@@ -818,8 +818,33 @@ button[aria-busy="true"] {
   }
 }
 @media (hover: none) {
+  .search kbd {
+    display: none;
+  }
+  textarea {
+    font-size: 16px;
+  }
+  .square,
+  .pin {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+  #views button,
+  #work button {
+    min-height: 44px;
+  }
   .card:hover {
     transform: none;
+  }
+}
+@media (max-height: 460px) {
+  .head {
+    padding-block: 4px;
+  }
+  dialog {
+    max-height: 96dvh;
+    scroll-padding-top: 60px;
   }
 }
 #work p:empty {

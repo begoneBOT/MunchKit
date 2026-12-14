@@ -565,7 +565,7 @@ function imageTool(type) {
       bitmap?.close?.();
       bitmap = null;
     }
-    dlg.addEventListener("close", release, { once: true });
+    releasePreview = release;
 
     function layout() {
       return imageLayout(
@@ -1366,13 +1366,20 @@ dlg.addEventListener("paste", (event) => {
   if (current?.cat === "Images" && event.clipboardData?.files?.length)
     receiveFiles(event, event.clipboardData);
 });
-let current = null;
+let current = null,
+  releasePreview;
+function cleanTool() {
+  releasePreview?.();
+  releasePreview = undefined;
+  dlg.classList.remove("dropping");
+  work.replaceChildren();
+}
 function openTool(t, fromURL = false) {
   if (dlg.open) return;
   session++;
   current = t;
   status();
-  work.replaceChildren();
+  cleanTool();
   $("#title").textContent = t.title;
   $("#symbol").replaceChildren();
   if (t.card)
@@ -1407,11 +1414,12 @@ function followHash() {
 window.addEventListener("hashchange", followHash);
 $("#close").onclick = () => dlg.close();
 dlg.onclose = () => {
+  // The browser queues close events. A new tool may already own the dialog.
+  if (dlg.open) return;
   session++;
-  work.replaceChildren();
+  cleanTool();
   if (tab === 2) list();
   const target = hashTool();
-  dlg.classList.remove("dropping");
   const closed = current;
   current = null;
   if (target && target === closed) {
@@ -1536,8 +1544,11 @@ document.onkeydown = (e) => {
     search.focus();
     search.select();
   }
-  if (e.key === "Enter" && document.activeElement === search && !e.repeat)
+  if (e.key === "Enter" && document.activeElement === search && !e.repeat) {
+    // Native dialog focus can move to Close before Enter's default action.
+    e.preventDefault();
     $("#shelf .open")?.click();
+  }
 };
 function theme(dark) {
   document.documentElement.classList.toggle("dark", dark);

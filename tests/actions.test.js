@@ -3,6 +3,20 @@ import assert from "node:assert/strict";
 import QRCode from "qrcode";
 import { app } from "./helpers.js";
 
+test("A queued close event cannot clear a newly opened tool", async (t) => {
+  const { w, q, open, input, result } = app(t);
+  open("Image compressor");
+  const dialog = q("dialog");
+  dialog.open = false;
+  open("JSON formatter");
+  await input("textarea", '{"n":1}');
+  dialog.dispatchEvent(new w.Event("close"));
+  assert.equal(dialog.open, true);
+  assert.equal(result(), '{\n  "n": 1\n}');
+  q("#close").click();
+  assert.equal(q("#work").childElementCount, 0);
+});
+
 test("Copy and Download use the displayed result and block invalid output", async (t) => {
   const { w, q, open, input, result, action, downloads } = app(t);
   const copied = [];

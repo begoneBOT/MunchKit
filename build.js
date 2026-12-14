@@ -1,4 +1,4 @@
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import {
   readFileSync as read,
   writeFileSync as write,
@@ -18,7 +18,18 @@ const packages = new Set(
     .map((f) => f.match(/^node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0])
     .filter(Boolean),
 );
-let css = read("src/style.css", "utf8");
+if (
+  out.outputFiles.length !== 1 ||
+  Object.values(out.metafile.outputs).some((file) => file.imports.length)
+)
+  throw Error("The offline bundle must not require additional scripts.");
+let css = (
+  await transform(read("src/style.css", "utf8"), {
+    loader: "css",
+    minify: true,
+    target: ["chrome105", "safari16", "firefox121"],
+  })
+).code;
 for (const font of ["space-grotesk", "dm-sans"]) {
   const base = "node_modules/@fontsource-variable/" + font;
   packages.add(base);
