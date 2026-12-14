@@ -1,0 +1,27 @@
+{
+  "name": "munchkit",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "dompurify": "3.5.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "lucide": "1.91.0",
+    "marked": "18.4.1",
+    "papaparse": "5.7.2",
+    "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0",
+    "prettier": "3.10.3"
+  }
+}
