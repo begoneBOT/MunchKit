@@ -25,7 +25,7 @@ for (const font of ["space-grotesk", "dm-sans"]) {
   css +=
     "@font-face{font-family:" +
     font +
-    ";font-weight:100 900;src:url(data:font/woff2;base64," +
+    ";font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64," +
     read(base + "/files/" + font + "-latin-wght-normal.woff2").toString(
       "base64",
     ) +

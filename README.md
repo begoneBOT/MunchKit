@@ -4,6 +4,8 @@
 
 A personal toolbox that fits in one HTML file. Search with **/**, press **Enter** to open the first match, or star the tools you use most.
 
+The app opens in black mode. Use the sun or moon in the header to change the theme. It remembers your choice when local storage is available. Bookmark an open tool to return directly to it, for example [Merge PDFs](https://begonebot.github.io/MunchKit/#merge-pdfs). The URL holds only the tool name.
+
 ## Use offline
 
 On the live site choose **Offline use & credits → Save offline copy**, then open the downloaded HTML file in a modern desktop browser. The file includes the JavaScript, fonts, styles and credits. You can also open `docs/index.html` directly from a checkout.
@@ -18,6 +20,13 @@ On the live site choose **Offline use & credits → Save offline copy**, then op
 - **Design and utilities** — Pick colors, build gradients, generate QR codes and passwords, calculate percentages and compare dates.
 
 This first release has 31 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+
+## Tips
+
+- Use the picker or drop files inside a tool. The image tools also accept pasted photos in browsers that expose clipboard images.
+- Use the arrows beside files to reorder a PDF merge or photo collection. Check the page count before extracting a range.
+- Image previews use up to 1280 pixels on their longest side. Check the displayed output dimensions before downloading. Export uses the selected dimensions, up to 32 megapixels.
+- To clear starred and recent tools, open **Offline use & credits**. You can undo the change before closing that panel.
 
 ## Privacy and limits
 

@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 const html = readFileSync("docs/index.html", "utf8");
-function offline(source) {
+function offline(source, url = "file:///MunchKit.html") {
   const dom = new JSDOM(source, {
-    url: "file:///MunchKit.html",
+    url,
     runScripts: "dangerously",
     beforeParse(w) {
       Object.assign(w, { TextEncoder, TextDecoder, Blob });
@@ -76,4 +76,113 @@ test("Markdown preview strips active content and external images", async () => {
   } finally {
     w.close();
   }
+});
+
+test("Search, starring and clearing preferences preserve controls, focus and undo", async (t) => {
+  const w = offline(html),
+    d = w.document,
+    q = (s) => d.querySelector(s);
+  t.after(() => w.close());
+  const pin = q(".pin"),
+    star = pin.querySelector("svg"),
+    first = q(".open");
+  pin.focus();
+  pin.click();
+  assert.equal(d.activeElement, pin);
+  assert.equal(pin.getAttribute("aria-pressed"), "true");
+  const search = q("#search");
+  search.value = "pdf";
+  search.oninput();
+  assert.ok(!pin.isConnected);
+  q("#reset").click();
+  assert.equal(d.activeElement, search);
+  assert.equal(q(".pin svg"), star);
+  assert.equal(q(".open"), first);
+  first.click();
+  q("#close").click();
+  q("#about").click();
+  await q("#work .secondary").onclick();
+  assert.equal(pin.getAttribute("aria-pressed"), "false");
+  await q("#work .secondary").onclick();
+  assert.equal(pin.getAttribute("aria-pressed"), "true");
+  q("#close").click();
+  q('[data-tab="2"]').click();
+  assert.equal(q(".open"), first);
+  q('[data-tab="1"]').click();
+  pin.focus();
+  pin.click();
+  assert.equal(q(".open"), null);
+  assert.equal(d.activeElement, q('[data-tab="1"]'));
+});
+
+test("Web links open the requested tool, keep input private and close on Back", async (t) => {
+  const w = offline(html, "https://example.org/MunchKit/#json-formatter"),
+    q = (s) => w.document.querySelector(s);
+  t.after(() => w.close());
+  assert.equal(q("#title").textContent, "JSON formatter");
+  q("#close").click();
+  assert.equal(w.location.hash, "");
+  const open = () =>
+    Array.from(w.document.querySelectorAll(".open"))
+      .find((b) => b.textContent.includes("Word counter"))
+      .click();
+  open();
+  assert.equal(w.location.hash, "#word-counter");
+  q("textarea").value = "PRIVATE_TEST";
+  await q("textarea").oninput();
+  assert.ok(!JSON.stringify(w.localStorage).includes("PRIVATE_TEST"));
+  assert.ok(!w.location.href.includes("PRIVATE_TEST"));
+  const count = w.history.length;
+  q("#close").click();
+  open();
+  assert.equal(w.history.length, count);
+  const changed = new Promise((resolve) =>
+    w.addEventListener("hashchange", resolve, { once: true }),
+  );
+  w.history.back();
+  await changed;
+  assert.equal(q("dialog").open, false);
+  assert.equal(q("#work textarea"), null);
+});
+
+test("File drops reject unsupported inputs and dispatch a single change for a valid selection", (t) => {
+  const w = offline(html),
+    q = (s) => w.document.querySelector(s);
+  t.after(() => w.close());
+  q(".open").click();
+  const picker = q("input[type=file]");
+  let changes = 0;
+  Object.defineProperty(picker, "files", { value: [], writable: true });
+  picker.onchange = () => changes++;
+  const drop = (files) => {
+    const ev = new w.Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "dataTransfer", { value: { files } });
+    q("#work").dispatchEvent(ev);
+    assert.equal(ev.defaultPrevented, true);
+  };
+  drop([new w.File(["1"], "a.txt", { type: "text/plain" })]);
+  assert.equal(changes, 0);
+  assert.match(q("#status").textContent, /supported/);
+  const ok = new w.File(["1"], "b.png", { type: "image/png" });
+  drop([ok, ok]);
+  assert.equal(changes, 0);
+  drop([ok]);
+  assert.equal(changes, 1);
+  assert.equal(picker.files[0].name, "b.png");
+});
+
+test("Black is the default; light mode persists and works without storage", (t) => {
+  const w = offline(html, "https://example.org/MunchKit/"),
+    root = w.document.documentElement;
+  t.after(() => w.close());
+  const toggle = w.document.querySelector("#theme");
+  assert.ok(root.classList.contains("dark"));
+  toggle.click();
+  assert.equal(root.classList.contains("dark"), false);
+  assert.equal(w.localStorage.getItem("munchkit-dark"), "false");
+  assert.equal(toggle.getAttribute("aria-pressed"), "false");
+  const local = offline(html);
+  t.after(() => local.close());
+  local.document.querySelector("#theme").click();
+  assert.ok(!local.document.documentElement.classList.contains("dark"));
 });

@@ -1,22 +1,123 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>MunchKit · Local tools</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff642d'/%3E%3Cpath stroke='%23221e17' stroke-width='4' fill='none' d='M7 24V9l9 10 9-10v15'/%3E%3C/svg%3E">
-<style>/*CSS*/</style></head>
-<body>
-<header><nav><button id="home" class="logo" aria-label="MunchKit home"><span class="stamp">M</span>MunchKit</button><span class="privacy"><i data-lucide="shield-check"></i> Files stay on your device</span><button class="square" id="theme" aria-label="Toggle dark mode"><i data-lucide="moon"></i></button></nav></header>
-<main>
-<section class="hero">
-<div class="intro"><h1>Your workbench<span>.</span></h1><p>Quick tools for files, images, code and everyday tasks.</p>
-<label class="search"><i data-lucide="search"></i><input id="search" type="search" placeholder="Find a tool or type a task…" aria-label="Search tools" autocomplete="off"><kbd>/</kbd></label></div>
-<div class="art" aria-hidden="true"><!--ART--></div>
-</section>
-<div class="toolbar"><div id="views"></div><div id="filter"><i data-lucide="sliders-horizontal"></i><select aria-label="Filter by category" id="category"><option value="">All categories</option></select></div></div>
-<div id="shelf" aria-live="polite"></div>
-<footer><span>MunchKit · Local edition</span><button id="about">Offline use &amp; credits</button></footer>
-</main>
-<dialog aria-labelledby="title"><div class="head"><div id="symbol"></div><h2 id="title"></h2><button id="close" aria-label="Close" class="square"><i data-lucide="x"></i></button></div><div id="work"></div><div role="status" id="status"></div></dialog>
-<template id="credits"><pre><!--LICENSES--></pre></template>
-<script>/*JS*/</script></body></html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="31 tools by Munch for images, PDFs, text and everyday work. Use them in your browser or save a copy for offline use."
+    />
+    <title>MunchKit · Local tools</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff642d'/%3E%3Cpath stroke='%23221e17' stroke-width='4' fill='none' d='M7 24V9l9 10 9-10v15'/%3E%3C/svg%3E"
+    />
+    <style>
+      /*CSS*/
+    </style>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to tools</a>
+    <header>
+      <nav>
+        <button
+          id="home"
+          class="logo"
+          aria-label="MunchKit home"
+          translate="no"
+        >
+          <span class="stamp">M</span>MunchKit
+        </button>
+        <span class="signature" translate="no">by <b>Munch</b></span>
+        <span class="privacy"
+          ><i data-lucide="shield-check"></i> Files stay on your device</span
+        >
+        <button
+          id="offline"
+          class="square"
+          aria-label="Save offline copy"
+          title="Save offline copy"
+        >
+          <i data-lucide="download"></i>
+        </button>
+        <button
+          class="square"
+          id="theme"
+          aria-label="Toggle dark mode"
+          title="Toggle dark mode"
+        ></button>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <div class="intro">
+          <h1>Your workbench<span>.</span></h1>
+          <p>Quick tools for files, images, code and everyday tasks.</p>
+          <label class="search"
+            ><i data-lucide="search"></i
+            ><input
+              name="search"
+              spellcheck="false"
+              enterkeyhint="search"
+              id="search"
+              type="search"
+              placeholder="Find a tool or type a task…"
+              aria-label="Search tools"
+              autocomplete="off"
+            /><kbd>/</kbd></label
+          >
+        </div>
+        <div class="art" aria-hidden="true"><!--ART--></div>
+      </section>
+      <div class="toolbar">
+        <div id="views" role="group" aria-label="View tools">
+          <button data-tab="0">
+            <i data-lucide="layout-grid"></i>All tools
+            <small id="total"></small>
+          </button>
+          <button data-tab="1"><i data-lucide="star"></i>Favorites</button>
+          <button data-tab="2"><i data-lucide="clock"></i>Recent</button>
+        </div>
+        <div id="filter">
+          <i data-lucide="sliders-horizontal"></i
+          ><select aria-label="Filter by category" id="category">
+            <option value="">All categories</option>
+          </select>
+        </div>
+      </div>
+      <div id="filters" hidden>
+        <span id="count"></span
+        ><button id="reset">Clear filters <i data-lucide="x"></i></button>
+      </div>
+      <span id="announcement" class="sr-only" role="status"></span>
+      <div id="shelf"></div>
+      <p class="empty" id="empty" hidden></p>
+      <footer>
+        <span>MunchKit · Local edition</span
+        ><button id="about">Offline use &amp; credits</button>
+      </footer>
+    </main>
+    <dialog aria-labelledby="title">
+      <div class="head">
+        <div id="symbol"></div>
+        <h2 id="title"></h2>
+        <button id="close" aria-label="Close" class="square">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div id="work"></div>
+      <div role="status" id="status"></div>
+    </dialog>
+    <template id="credits">
+      <pre><!--LICENSES--></pre>
+    </template>
+    <script>
+      /*JS*/
+    </script>
+  </body>
+</html>

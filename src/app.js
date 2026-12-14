@@ -15,7 +15,6 @@ import {
   QrCode,
   Type,
   Palette,
-  FileText,
   KeyRound,
   Scan,
   RotateCw,
@@ -34,30 +33,23 @@ import {
   Scaling,
   ImageDown,
   Binary,
-  FileJson,
-  Copy,
   Download,
-  SquareCode,
   Timer,
   Stamp,
   Ratio,
   Percent,
   Calculator,
-  ALargeSmall,
   NotebookPen,
-  Shapes,
-  Focus,
-  FileCode,
-  SquareDashed,
-  ChartColumn,
-  Shuffle,
 } from "lucide";
 import QRCode from "qrcode";
-import { zipSync } from "fflate";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import {
-  pages,
+  zipFiles,
+  imageLayout,
+  formatJSON,
+  timestamp,
+  pdfPageCount,
   pdfWork,
   csv,
   base64,
@@ -84,7 +76,6 @@ const icons = {
   QrCode,
   Type,
   Palette,
-  FileText,
   KeyRound,
   Scan,
   RotateCw,
@@ -103,26 +94,17 @@ const icons = {
   Scaling,
   ImageDown,
   Binary,
-  FileJson,
-  Copy,
   Download,
-  SquareCode,
   Timer,
   Stamp,
   Ratio,
   Percent,
   Calculator,
-  ALargeSmall,
   NotebookPen,
-  Shapes,
-  Focus,
-  FileCode,
-  SquareDashed,
-  ChartColumn,
-  Shuffle,
 };
 const $ = (s) => document.querySelector(s),
-  draw = () => createIcons({ icons }),
+  draw = (root) =>
+    createIcons({ icons, root, attrs: { "aria-hidden": "true" } }),
   icon = (n) => '<i data-lucide="' + n + '"></i>';
 const dlg = $("dialog"),
   work = $("#work"),
@@ -140,83 +122,93 @@ function save(k, v) {
     localStorage.setItem("munchkit-" + k, JSON.stringify(v));
   } catch {}
 }
-let pins = new Set(read("pins", [])),
-  recent = read("recent", []),
+function readNames(key) {
+  const raw = read(key, []);
+  return Array.isArray(raw)
+    ? [...new Set(raw.filter((name) => typeof name === "string"))]
+    : [];
+}
+const pins = new Set(readNames("pins"));
+let recent = readNames("recent").slice(0, 12),
   tab = 0,
   session = 0;
 const tools = [];
+const shelf = $("#shelf");
+const filters = $("#filters");
+const empty = $("#empty");
+const tabs = [...document.querySelectorAll("#views button")];
 function tool(title, cat, sym, info, render, aliases = "") {
-  tools.push({ title, cat, sym, info, render, aliases });
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const index = [title, cat, info, aliases].join(" ").toLowerCase();
+  tools.push({ title, cat, sym, info, render, slug, index });
 }
 function badge(t) {
   return '<span class="badge ' + t.cat + '">' + icon(t.sym) + "</span>";
 }
+// Render static content once. Filtering and starring only move or update existing cards.
+function createCard(t, id) {
+  const card = document.createElement("article");
+  card.className = "card";
+  card.innerHTML =
+    '<button class="open" data-open="' +
+    id +
+    '">' +
+    badge(t) +
+    '<b></b><small></small></button><button class="pin" data-pin="' +
+    id +
+    '">' +
+    icon("star") +
+    "</button>";
+  card.querySelector("b").textContent = t.title;
+  card.querySelector("small").textContent = t.info;
+  t.pin = card.querySelector(".pin");
+  t.pin.setAttribute("aria-label", "Favorite " + t.title);
+  t.pin.setAttribute("aria-pressed", String(pins.has(t.title)));
+  t.card = card;
+  shelf.append(card);
+}
 function list() {
-  const q = search.value.trim().toLowerCase().split(/\s+/);
-  const filtered = tools.filter(
+  const query = search.value.trim().toLowerCase();
+  const terms = query.split(/\s+/);
+  const candidates =
+    tab === 2
+      ? recent
+          .map((title) => tools.find((t) => t.title === title))
+          .filter(Boolean)
+      : tools;
+  const items = candidates.filter(
     (t) =>
+      (tab !== 1 || pins.has(t.title)) &&
       (!category.value || category.value === t.cat) &&
-      q.every((w) =>
-        [t.title, t.info, t.cat, t.aliases].join(" ").toLowerCase().includes(w),
-      ),
+      terms.every((term) => t.index.includes(term)),
   );
-  let items =
-    tab === 1
-      ? filtered.filter((t) => pins.has(t.title))
-      : tab === 2
-        ? recent.map((n) => filtered.find((t) => t.title === n)).filter(Boolean)
-        : filtered;
+  tabs.forEach((b, i) => {
+    b.classList.toggle("active", i === tab);
+    b.setAttribute("aria-pressed", String(i === tab));
+  });
   $("#filter").classList.toggle("filtered", !!category.value);
-  $("#views").innerHTML = ["All tools", "Favorites", "Recent"]
-    .map(
-      (n, i) =>
-        '<button data-tab="' +
-        i +
-        '" class="' +
-        (tab === i ? "active" : "") +
-        '" aria-pressed="' +
-        (tab === i) +
-        '">' +
-        icon(["layout-grid", "star", "clock"][i]) +
-        n +
-        (i === 0 ? "<small>" + tools.length + "</small>" : "") +
-        "</button>",
-    )
-    .join("");
-  $("#shelf").innerHTML =
-    items
-      .map((t) => {
-        const id = tools.indexOf(t),
-          fav = pins.has(t.title);
-        return (
-          '<article class="card"><button class="open" data-open="' +
-          id +
-          '">' +
-          badge(t) +
-          "<b>" +
-          t.title +
-          "</b><small>" +
-          t.info +
-          '</small></button><button class="pin" data-pin="' +
-          id +
-          '" aria-label="Favorite ' +
-          t.title +
-          '" aria-pressed="' +
-          fav +
-          '">' +
-          icon("star") +
-          "</button></article>"
-        );
-      })
-      .join("") ||
-    '<p class="empty">' +
-      (category.value || search.value
-        ? "No matches. Try a different search or category."
+  filters.hidden = !category.value && !query;
+  const count = items.length + (items.length === 1 ? " tool" : " tools");
+  const summary = count + (category.value ? " in " + category.value : "");
+  $("#count").textContent = summary;
+  $("#announcement").textContent =
+    summary + " in " + ["all tools", "favorites", "recent"][tab] + ".";
+  const wanted = new Set(items);
+  for (const t of tools)
+    if (!wanted.has(t) && t.card.parentNode) t.card.remove();
+  items.forEach((t, i) => {
+    if (shelf.children[i] !== t.card)
+      shelf.insertBefore(t.card, shelf.children[i] ?? null);
+  });
+  empty.hidden = !!items.length;
+  if (!items.length) {
+    empty.textContent =
+      query || category.value
+        ? "No matches here. Clear the filters or try All tools."
         : tab === 1
           ? "Star a tool to keep it here."
-          : "Tools appear here as you use them.") +
-      "</p>";
-  draw();
+          : "Tools appear here as you use them.";
+  }
 }
 function status(text = "", error = false) {
   $("#status").textContent = text;
@@ -243,6 +235,8 @@ function field(label, type, value, parent = work) {
     el.rows = 6;
     el.spellcheck = false;
   } else el.type = type;
+  el.name = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  el.autocomplete = "off";
   if (value !== undefined) el.value = value;
   return el;
 }
@@ -252,6 +246,7 @@ function button(name, fn, parent = work, cls = "primary") {
   b.onclick = async () => {
     if (b.disabled) return;
     b.disabled = true;
+    b.setAttribute("aria-busy", "true");
     status();
     try {
       await fn();
@@ -260,6 +255,7 @@ function button(name, fn, parent = work, cls = "primary") {
         status(e.message || "Check your input and try again.", true);
     } finally {
       b.disabled = false;
+      b.removeAttribute("aria-busy");
     }
   };
   return b;
@@ -273,21 +269,26 @@ function download(name, blob) {
 }
 function output(filename = "result.txt") {
   const box = field("Result", "area");
+  const owner = session;
   box.readOnly = true;
   box.rows = 5;
   const actions = line();
   button(
     "Copy",
     async () => {
-      if (!box.value) return;
+      if (!box.value) throw Error("Add valid input to get a result first.");
       try {
         await navigator.clipboard.writeText(box.value);
       } catch {
+        if (owner !== session) return;
         box.select();
-        if (!document.execCommand("copy"))
-          throw Error("Select and copy the result manually.");
+        let copied = false;
+        try {
+          copied = document.execCommand?.("copy");
+        } catch {}
+        if (!copied) throw Error("Select and copy the result manually.");
       }
-      status("Copied.");
+      if (owner === session) status("Copied.");
     },
     actions,
     "secondary",
@@ -295,11 +296,11 @@ function output(filename = "result.txt") {
   button(
     "Download",
     () => {
-      if (box.value)
-        download(
-          filename,
-          new Blob([box.value], { type: "text/plain;charset=utf-8" }),
-        );
+      if (!box.value) throw Error("Add valid input to get a result first.");
+      download(
+        typeof filename === "function" ? filename() : filename,
+        new Blob([box.value], { type: "text/plain;charset=utf-8" }),
+      );
     },
     actions,
     "secondary",
@@ -321,9 +322,9 @@ function live(fields, fn) {
   for (let f of fields) f.oninput = run;
   run();
 }
-function transform(fn, modes, name, example = "") {
+function transform(fn, modes, name, example = "", label = "Action") {
   return () => {
-    const mode = modes ? field("Action", modes) : null;
+    const mode = modes ? field(label, modes) : null;
     const text = field("Input", "area", example),
       out = output(name);
     live([text, mode].filter(Boolean), () => {
@@ -336,13 +337,25 @@ function files(accept, multi = false) {
   const f = field(multi ? "Choose files" : "Choose a file", "file");
   f.multiple = multi;
   f.accept = accept;
+  // Let desktop users drop anywhere inside the tool. Keep the native picker
+  // for keyboard, touch and browsers without assignable FileLists.
+  const hint = node(
+    "small",
+    "Drop files here or use the picker.",
+    "file-hint",
+    f.parentElement,
+  );
+  if (!multi)
+    hint.textContent = accept.startsWith("image/")
+      ? "Drop or paste a photo here, or use the picker."
+      : "Drop a file here or use the picker.";
   return f;
 }
 function selected(f) {
   const a = [...f.files];
   if (!a.length) throw Error("Choose a file first.");
   if (a.reduce((s, x) => s + x.size, 0) > 120 * 1024 ** 2)
-    throw Error("Choose less than 120 MB at a time.");
+    throw Error("Choose up to 120 MiB at a time.");
   return a;
 }
 function number(el, min, max, integer = false) {
@@ -358,44 +371,138 @@ function number(el, min, max, integer = false) {
 }
 function pdf(action) {
   return () => {
+    const multiple = action === "images" || action === "merge";
     const f = files(
-      action === "images" ? "image/png,image/jpeg" : "application/pdf",
-      ["images", "merge"].includes(action),
+      action === "images"
+        ? "image/png,image/jpeg,.png,.jpg,.jpeg"
+        : "application/pdf,.pdf",
+      multiple,
     );
     const opt =
       action === "rotate"
         ? field("Clockwise degrees", ["90", "180", "270"])
         : action === "extract"
-          ? field("Pages, e.g. 1, 3-5", "text", "1")
+          ? field("Pages in output order", "text", "1")
           : null;
-    const order = node("div");
-    f.onchange = () => {
-      order.textContent = [...f.files].map((x) => x.name).join(" → ");
-    };
+    if (action === "extract") opt.placeholder = "All pages";
+    const summary = node("p");
+    summary.setAttribute("role", "status");
+    const order = node("ol", "", "file-order");
     const id = session;
+    let list = [];
+    function showOrder() {
+      order.replaceChildren();
+      order.hidden = !multiple || !list.length;
+      summary.textContent = "";
+      if (!multiple) return;
+      if (list.length)
+        summary.textContent = list.length + " selected · Output order";
+      list.forEach((file, index) => {
+        const row = node("li", "", "", order);
+        node("span", file.name, "", row).title = file.name;
+        for (const dir of [-1, 1]) {
+          const next = index + dir;
+          const move = button(
+            dir === -1 ? "↑" : "↓",
+            () => {
+              [list[next], list[index]] = [list[index], list[next]];
+              showOrder();
+              const controls = order.children[next].querySelectorAll("button");
+              const target = controls[dir === -1 ? 0 : 1];
+              (target.disabled ? controls[dir === -1 ? 1 : 0] : target).focus();
+            },
+            row,
+            "secondary",
+          );
+          move.disabled = !list[next];
+          move.title = "Move " + file.name + (dir === -1 ? " up" : " down");
+          move.setAttribute("aria-label", move.title);
+        }
+      });
+    }
+    showOrder();
+    f.onchange = async () => {
+      list = [];
+      showOrder();
+      status();
+      if (!f.files.length) return;
+      const file = f.files[0];
+      try {
+        list = selected(f);
+        showOrder();
+        if (!multiple) {
+          summary.textContent = "Reading page count…";
+          const n = await pdfPageCount(file);
+          if (id === session && f.files[0] === file)
+            summary.textContent =
+              n +
+              (n === 1 ? " page" : " pages") +
+              (action === "extract"
+                ? " · Try 1, 3-5 or leave blank for all pages."
+                : "");
+        }
+      } catch (e) {
+        if (id === session && f.files[0] === file) {
+          summary.textContent = "";
+          status(e.message, true);
+        }
+      }
+    };
     button("Download PDF", async () => {
-      const list = selected(f);
-      if (action === "merge" && list.length < 2)
+      const items = list.length ? list : selected(f);
+      if (action === "merge" && items.length < 2)
         throw Error("Choose at least two PDFs together.");
-      status("Preparing PDF…");
-      const data = await pdfWork(action, list, opt?.value);
-      if (session === id) {
-        download(
-          "MunchKit-" + action + ".pdf",
-          new Blob([data], { type: "application/pdf" }),
-        );
-        status("PDF ready.");
+      f.disabled = true;
+      if (opt) opt.disabled = true;
+      order.inert = true;
+      try {
+        const data = await pdfWork(action, items, opt?.value, (i, total) => {
+          if (id !== session) throw Error("Closed.");
+          status(
+            i === total
+              ? "Saving PDF…"
+              : "Preparing file " + (i + 1) + " of " + total + "…",
+          );
+        });
+        if (session === id) {
+          download(
+            "MunchKit-" + action + ".pdf",
+            new Blob([data], { type: "application/pdf" }),
+          );
+          status("PDF ready.");
+        }
+      } finally {
+        f.disabled = false;
+        if (opt) opt.disabled = false;
+        order.inert = false;
       }
     });
     node(
       "p",
-      "Processes standard, unencrypted files in the order shown. Digital signatures and interactive forms may not carry over.",
+      action === "images"
+        ? "Each JPG or PNG gets its own letter-size page."
+        : "Use standard, unencrypted PDFs. Digital signatures and interactive forms may not carry over.",
     );
   };
 }
+
+// Some local-file and embedded browsers have image decoding but no ImageBitmap.
+async function decodePhoto(file) {
+  if (typeof createImageBitmap === "function") return createImageBitmap(file);
+  const image = document.createElement("img");
+  const url = URL.createObjectURL(file);
+  try {
+    image.src = url;
+    await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function imageTool(type) {
   return () => {
-    const f = files("image/jpeg,image/png,image/webp");
+    const f = files("image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp");
     const row = line(),
       format = field(
         "Export as",
@@ -403,8 +510,16 @@ function imageTool(type) {
         ["compress", "convert"].includes(type) ? "WebP" : "PNG",
         row,
       ),
-      quality = field("Quality (1–100)", "number", 82, row);
-    const width = field("Width in pixels", "number", undefined, row);
+      quality = field("Quality (1–100)", "number", 82, row),
+      width = field(
+        type === "rotate" ? "Width before rotation (px)" : "Width in pixels",
+        "number",
+        undefined,
+        row,
+      );
+    quality.min = width.min = 1;
+    quality.max = 100;
+    width.max = 12000;
     let rotation, mark, frame, adjust;
     if (type === "rotate")
       rotation = field("Clockwise degrees", ["90", "180", "270"]);
@@ -416,38 +531,64 @@ function imageTool(type) {
         const x = field(name, "range");
         x.max = 200;
         x.value = 100;
+        const label = x.parentNode.firstChild;
+        const update = () => {
+          label.textContent = name + " · " + x.value + "%";
+        };
+        x.addEventListener("input", update);
+        update();
         return x;
       });
     }
-    let bitmap;
     const detail = node("p"),
       canvas = node("canvas"),
       id = session;
+    let bitmap,
+      pending,
+      customWidth = false,
+      version = 0;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Image preview");
     canvas.hidden = true;
-    function paint() {
-      quality.disabled = format.value === "PNG";
-      if (!bitmap) return;
-      let w = bitmap.width,
-        h = bitmap.height;
-      if (frame) {
-        let [a, b] = frame.value.split(":").map(Number);
-        w = Math.min(w, (h * a) / b);
-        h = Math.min(h, (w * b) / a);
-      }
-      const W = number(width, 1, 12000, true),
-        H = Math.max(1, Math.round((W * h) / w));
-      if (W * H > 32000000 || H > 16000) throw Error("Reduce the output size.");
-      const angle = Number(rotation?.value || 0),
-        swap = angle % 180 !== 0;
-      canvas.width = swap ? H : W;
-      canvas.height = swap ? W : H;
-      canvas.hidden = false;
-      const ctx = canvas.getContext("2d");
+    quality.disabled = format.value === "PNG";
+
+    function clearPreview() {
+      if (pending) cancelAnimationFrame(pending);
+      pending = 0;
+      canvas.hidden = true;
+      canvas.width = 0;
+      detail.textContent = "";
+    }
+    function release() {
+      version++;
+      clearPreview();
+      bitmap?.close?.();
+      bitmap = null;
+    }
+    dlg.addEventListener("close", release, { once: true });
+
+    function layout() {
+      return imageLayout(
+        bitmap,
+        frame?.value,
+        number(width, 1, 12000, true),
+        Number(rotation?.value || 0),
+      );
+    }
+    function drawImage(target, size, preview) {
+      const { w, h, W, H, angle } = size;
+      const scale = preview ? Math.min(1, 1280 / Math.max(W, H)) : 1;
+      target.width = Math.max(1, Math.round(size.width * scale));
+      target.height = Math.max(1, Math.round(size.height * scale));
+      const ctx = target.getContext("2d");
+      if (!ctx)
+        throw Error("Image too large for this browser. Reduce the width.");
       if (format.value === "JPEG") {
         ctx.fillStyle = "white";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillRect(0, 0, target.width, target.height);
       }
-      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.translate(target.width / 2, target.height / 2);
+      ctx.scale(target.width / size.width, target.height / size.height);
       ctx.rotate((angle * Math.PI) / 180);
       if (adjust && !("filter" in ctx))
         throw Error(
@@ -462,6 +603,7 @@ function imageTool(type) {
           "%) saturate(" +
           adjust[2].value +
           "%)";
+      if (!preview) ctx.imageSmoothingQuality = "high";
       ctx.drawImage(
         bitmap,
         (bitmap.width - w) / 2,
@@ -477,65 +619,129 @@ function imageTool(type) {
         ctx.font = "bold " + Math.min(W, H) * 0.055 + "px sans-serif";
         ctx.fillStyle = "white";
         ctx.textAlign = "right";
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = 6 * scale;
         ctx.shadowColor = "black";
         ctx.fillText(mark.value, W * 0.45, H * 0.44, W * 0.9);
       }
-      detail.textContent =
-        bitmap.width +
-        " × " +
-        bitmap.height +
-        " → " +
-        canvas.width +
-        " × " +
-        canvas.height;
     }
-    live(
-      [width, quality, format, rotation, mark, frame, ...(adjust || [])].filter(
-        Boolean,
-      ),
-      paint,
-    );
-    f.onchange = async () => {
-      bitmap?.close();
-      bitmap = null;
-      canvas.width = 0;
-      status();
+    function preview() {
+      pending = 0;
+      if (!bitmap || id !== session) return;
       try {
-        const file = selected(f)[0],
-          img = await createImageBitmap(file);
+        const size = layout();
+        drawImage(canvas, size, true);
+        canvas.hidden = false;
+        detail.textContent =
+          bitmap.width +
+          " × " +
+          bitmap.height +
+          " → " +
+          size.width +
+          " × " +
+          size.height +
+          " px";
+      } catch (e) {
+        clearPreview();
+        status(e.message, true);
+      }
+    }
+    function defaultWidth() {
+      const native = imageLayout(bitmap, frame?.value).W;
+      width.value = type === "resize" ? Math.min(1200, native) : native;
+    }
+    for (const control of [
+      width,
+      quality,
+      format,
+      rotation,
+      mark,
+      frame,
+      ...(adjust || []),
+    ].filter(Boolean)) {
+      control.oninput = () => {
+        version++;
+        status();
+        quality.disabled = format.value === "PNG";
+        if (!bitmap) return;
+        if (control === width) customWidth = true;
+        if (control === frame && !customWidth) defaultWidth();
+        // Quality only affects encoding. Batch all other edits once per frame.
+        if (control !== quality && !pending)
+          pending = requestAnimationFrame(preview);
+      };
+    }
+    f.onchange = async () => {
+      release();
+      status();
+      width.value = "";
+      if (!f.files.length) return;
+      const file = f.files[0];
+      try {
+        selected(f);
+        status("Reading image…");
+        const img = await decodePhoto(file);
         if (id !== session || file !== f.files[0]) {
-          img.close();
+          img.close?.();
           return;
         }
         bitmap = img;
-        width.value = type === "resize" ? Math.min(1200, img.width) : img.width;
-        paint();
+        customWidth = false;
+        status();
+        defaultWidth();
+        preview();
       } catch (e) {
-        if (id === session) status(e.message, true);
+        if (id === session && file === f.files[0])
+          status(
+            e.name === "InvalidStateError" || e.name === "EncodingError"
+              ? "Choose a readable JPEG, PNG or WebP image."
+              : e.message,
+            true,
+          );
       }
     };
     button("Download image", async () => {
       if (!bitmap) throw Error("Choose a supported image first.");
-      paint();
+      const size = layout();
+      const q = quality.disabled ? 1 : number(quality, 1, 100, true) / 100;
       const mime = "image/" + format.value.toLowerCase();
-      const blob = await new Promise((resolve) =>
-        canvas.toBlob(
-          resolve,
-          mime,
-          quality.disabled ? 1 : number(quality, 1, 100) / 100,
-        ),
-      );
-      if (id !== session) return;
-      if (!blob || blob.type !== mime)
-        throw Error("Format unsupported here. Try PNG or JPEG.");
+      const revision = version,
+        target = document.createElement("canvas");
+      status("Encoding image…");
+      let blob;
+      try {
+        drawImage(target, size, false);
+        blob = await new Promise((resolve) => target.toBlob(resolve, mime, q));
+      } finally {
+        target.width = target.height = 0;
+      }
+      if (id !== session || revision !== version) return;
+      if (!blob) throw Error("Image encoding failed. Try a smaller width.");
+      if (blob.type !== mime) {
+        // Browsers silently return PNG for unsupported encoders. Keep the
+        // filename honest and require a fresh download in the new format.
+        format.selectedOptions[0].disabled = true;
+        format.value = "PNG";
+        quality.disabled = true;
+        preview();
+        throw Error(
+          "That format is unavailable here. PNG is selected. Download again to save it.",
+        );
+      }
       download("MunchKit-" + type + "." + mime.split("/")[1], blob);
+      const original = f.files[0].size;
+      const change = Math.round((100 * (original - blob.size)) / original);
       status(
         "Output " +
           (blob.size / 1024).toFixed(1) +
-          " KB · Original " +
-          (f.files[0].size / 1024).toFixed(1) +
-          " KB",
+          " KiB · Original " +
+          (original / 1024).toFixed(1) +
+          " KiB" +
+          (change
+            ? " · " +
+              Math.abs(change) +
+              "% " +
+              (change > 0 ? "smaller" : "larger")
+            : ""),
       );
     });
   };
@@ -561,11 +767,7 @@ tool(
   "Developer",
   "braces",
   "Validate, indent or minify JSON.",
-  transform(
-    (s, m) => JSON.stringify(JSON.parse(s), null, m === "Minify" ? 0 : 2),
-    ["Pretty print", "Minify"],
-    "data.json",
-  ),
+  transform(formatJSON, ["Pretty print", "Minify"], "data.json"),
 );
 tool(
   "QR code maker",
@@ -579,15 +781,33 @@ tool(
         "https://begonebot.github.io/MunchShift/",
       ),
       canvas = node("canvas");
-    canvas.style.width = "240px";
+    let revision = 0;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "QR code preview");
     live([text], async () => {
+      const id = ++revision;
+      canvas.hidden = true;
       canvas.width = 0;
-      if (text.value)
-        await QRCode.toCanvas(canvas, text.value, { width: 768, margin: 4 });
+      if (!text.value) return;
+      // Even a numeric QR code cannot fit more than 7,089 characters.
+      if (text.value.length > 7089)
+        throw Error("Too much text for a QR code. Shorten it and try again.");
+      await QRCode.toCanvas(canvas, text.value, { width: 768, margin: 4 });
+      if (id !== revision) return;
+      // The renderer sets both CSS dimensions to the encoded size each time.
+      canvas.style.width = "240px";
+      canvas.style.maxWidth = "100%";
+      canvas.style.height = "auto";
+      canvas.hidden = false;
     });
-    button("Download PNG", () => {
-      if (!canvas.width) throw Error("Enter text first.");
-      canvas.toBlob((b) => download("qr-code.png", b));
+    button("Download PNG", async () => {
+      if (canvas.hidden || !canvas.width)
+        throw Error("Enter valid QR text first.");
+      const value = text.value;
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+      if (!work.contains(text) || value !== text.value) return;
+      if (!blob) throw Error("Could not encode the QR code as a PNG.");
+      download("qr-code.png", blob);
     });
   },
   "generator",
@@ -626,20 +846,35 @@ tool(
   "Convert CSV to JSON and back.",
   () => {
     const f = files(".csv,.json,.txt");
-    transform(csv, ["CSV to JSON", "JSON to CSV"], "table.txt")();
-    const s = $("#work select"),
-      area = $("#work textarea");
+    const mode = field("Action", ["CSV to JSON", "JSON to CSV"]);
+    const area = field("Input", "area");
+    const out = output(() => (mode.selectedIndex ? "table.csv" : "table.json"));
+    let revision = 0;
+    live([area, mode], () => {
+      revision++;
+      out.value = "";
+      if (area.value) out.value = csv(area.value, mode.value);
+    });
     f.onchange = async () => {
+      const id = ++revision;
+      const current = () => id === revision && work.contains(f);
+      area.value = out.value = "";
+      status();
+      if (!f.files.length) return;
       try {
         const file = selected(f)[0];
-        s.selectedIndex = /\.json$/i.test(file.name) ? 1 : 0;
+        status("Reading table…");
         const data = await file.text();
-        if (work.contains(f) && file === f.files[0]) {
+        if (current()) {
+          mode.selectedIndex = /\.json$/i.test(file.name) ? 1 : 0;
+          // A textarea normalizes CRLF even inside quoted fields. Convert the
+          // original bytes' text before the user begins editing.
           area.value = data;
-          area.oninput();
+          status();
+          if (data) out.value = csv(data, mode.value);
         }
       } catch (e) {
-        if (work.contains(f)) status(e.message, true);
+        if (current()) status(e.message, true);
       }
     };
   },
@@ -838,11 +1073,27 @@ tool(
       b = field("Find", "text", "", r),
       c = field("Replace with", "text", "", r),
       out = output();
-    live(
-      [a, b, c],
-      () =>
-        (out.value = b.value ? a.value.split(b.value).join(c.value) : a.value),
-    );
+    live([a, b, c], () => {
+      out.value = "";
+      const source = a.value,
+        find = b.value,
+        replacement = c.value;
+      if (!find || find === replacement) {
+        out.value = source;
+        return;
+      }
+      // Avoid materializing an array of every fragment. Treat $& and $1 literally.
+      let length = source.length;
+      const growth = replacement.length - find.length;
+      out.value = source.replaceAll(find, () => {
+        length += growth;
+        if (growth > 0 && length > 32 * 1024 ** 2)
+          throw Error(
+            "The replacement would create too much text. Try a smaller section.",
+          );
+        return replacement;
+      });
+    });
   },
 );
 tool(
@@ -916,27 +1167,32 @@ tool(
   "Bundle files in one ZIP archive.",
   () => {
     const f = files("", true);
+    const progress = node("progress");
+    progress.hidden = true;
+    progress.setAttribute("aria-label", "ZIP progress");
+    f.onchange = () => status();
     button("Download ZIP", async () => {
-      const data = Object.create(null);
       const items = selected(f);
-      await Promise.all(items.map((file) => file.arrayBuffer())).then(
-        (values) => {
-          if (!work.contains(f)) return;
-          items.forEach((file, i) => {
-            if (
-              file.name in data ||
-              file.name in Object.prototype ||
-              /[\\/]/.test(file.name)
-            )
-              throw Error("Please choose files with distinct, simple names.");
-            data[file.name] = new Uint8Array(values[i]);
-          });
-          download(
-            "bundle.zip",
-            new Blob([zipSync(data)], { type: "application/zip" }),
+      f.disabled = true;
+      progress.hidden = false;
+      progress.value = 0;
+      try {
+        const archive = await zipFiles(items, (done, total) => {
+          if (!work.contains(f)) throw Error("Closed.");
+          progress.max = total || 1;
+          progress.value = done;
+          status(
+            "Preparing ZIP… " + Math.floor((100 * done) / (total || 1)) + "%",
           );
-        },
-      );
+        });
+        if (work.contains(f)) {
+          download("bundle.zip", archive);
+          status("ZIP ready · " + (archive.size / 1024).toFixed(1) + " KiB");
+        }
+      } finally {
+        progress.hidden = true;
+        f.disabled = false;
+      }
     });
   },
 );
@@ -955,6 +1211,8 @@ tool(
     const out = output("gradient.css");
     out.rows = 2;
     live([a, b, c], () => {
+      out.value = "";
+      sample.style.background = "";
       const g =
         "linear-gradient(" +
         number(c, -360, 360) +
@@ -974,26 +1232,11 @@ tool(
   "timer",
   "Convert timestamps and ISO dates.",
   transform(
-    (s) => {
-      const n = Number(s),
-        d = new Date(
-          Number.isFinite(n) ? n * (Math.abs(n) < 1e11 ? 1000 : 1) : s,
-        );
-      if (isNaN(+d)) throw Error("Try a Unix timestamp or ISO date.");
-      return (
-        d.toISOString() +
-        "\n" +
-        d.toLocaleString() +
-        "\n" +
-        Math.floor(+d / 1000) +
-        " seconds\n" +
-        +d +
-        " milliseconds"
-      );
-    },
-    null,
+    timestamp,
+    ["Auto", "Seconds", "Milliseconds"],
     "timestamp.txt",
     new Date().toISOString(),
+    "Numeric input unit",
   ),
 );
 tool(
@@ -1010,15 +1253,12 @@ tool(
       a = field("Start", "date", today, r),
       b = field("End", "date", today, r),
       p = node("div", "", "result");
-    live(
-      [a, b],
-      () =>
-        (p.textContent =
-          a.value && b.value
-            ? Math.abs(b.valueAsNumber - a.valueAsNumber) / 86400000 +
-              " days apart"
-            : "Choose two dates."),
-    );
+    live([a, b], () => {
+      const days = Math.abs(b.valueAsNumber - a.valueAsNumber) / 86400000;
+      p.textContent = Number.isFinite(days)
+        ? days + (days === 1 ? " day apart" : " days apart")
+        : "Choose two dates.";
+    });
   },
 );
 tool(
@@ -1043,7 +1283,7 @@ tool(
           mode.selectedIndex
         ];
       p.textContent = Number.isFinite(n)
-        ? +n.toFixed(6) + (mode.selectedIndex ? "%" : "")
+        ? +n.toPrecision(12) + (mode.selectedIndex ? "%" : "")
         : "Check both numbers and avoid division by zero.";
     });
   },
@@ -1064,95 +1304,212 @@ tool(
       const factors = [1, 1000, 1e6, 1e9, 1024, 2 ** 20, 2 ** 30],
         n = number(a, 0, 1e15) * factors[u.selectedIndex];
       out.value = units
-        .map((k, i) => +(n / factors[i]).toPrecision(10) + " " + k)
+        .map((k, i) => {
+          const size = n / factors[i];
+          return (
+            (Number.isSafeInteger(size) ? size : +size.toPrecision(12)) +
+            " " +
+            k
+          );
+        })
         .join("\n");
     });
   },
 );
-function openTool(t) {
+function receiveFiles(event, transfer) {
+  const picker = work.querySelector('input[type="file"]');
+  if (!picker || !transfer?.files?.length) return;
+  event.preventDefault();
+  if (picker.disabled) return;
+  if (!picker.multiple && transfer.files.length > 1) {
+    status("Choose one file at a time.", true);
+    return;
+  }
+  const types = picker.accept.split(",").filter(Boolean);
+  for (const file of transfer.files) {
+    const supported = types.some(
+      (x) =>
+        file.type === x ||
+        (x.startsWith(".") && file.name.toLowerCase().endsWith(x)),
+    );
+    if (types.length && !supported) {
+      status("Choose a supported file type (" + types.join(", ") + ").", true);
+      return;
+    }
+  }
+  try {
+    picker.files = transfer.files;
+  } catch {
+    status("Use the file picker in this browser.", true);
+    return;
+  }
+  for (const name of ["input", "change"])
+    picker.dispatchEvent(new Event(name, { bubbles: true }));
+}
+dlg.addEventListener("dragover", (event) => {
+  if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+  event.preventDefault();
+  if (work.querySelector('input[type="file"]:enabled'))
+    dlg.classList.add("dropping");
+});
+dlg.addEventListener("dragleave", (event) => {
+  if (!dlg.contains(event.relatedTarget)) dlg.classList.remove("dropping");
+});
+dlg.addEventListener("drop", (event) => {
+  dlg.classList.remove("dropping");
+  if (!event.dataTransfer?.files?.length) return;
+  event.preventDefault();
+  receiveFiles(event, event.dataTransfer);
+});
+dlg.addEventListener("paste", (event) => {
+  // Never read the clipboard proactively or redirect a text paste.
+  if (current?.cat === "Images" && event.clipboardData?.files?.length)
+    receiveFiles(event, event.clipboardData);
+});
+let current = null;
+function openTool(t, fromURL = false) {
+  if (dlg.open) return;
   session++;
+  current = t;
   status();
   work.replaceChildren();
   $("#title").textContent = t.title;
-  $("#symbol").innerHTML = t.sym ? badge(t) : "";
+  $("#symbol").replaceChildren();
+  if (t.card)
+    $("#symbol").append(t.card.querySelector(".badge").cloneNode(true));
   t.render();
-  if (t.sym) {
+  if (t.slug) {
     recent = [t.title, ...recent.filter((n) => n !== t.title)].slice(0, 12);
     save("recent", recent);
+    // Only the tool's public name is linkable. Inputs and filenames never enter history.
+    if (!fromURL && location.protocol !== "file:") {
+      try {
+        // Reuse the transient entry when switching among tools.
+        const method = history.state?.kitEntry ? "replaceState" : "pushState";
+        history[method]({ kitEntry: true }, "", "#" + t.slug);
+      } catch {}
+    }
   }
-  draw();
   dlg.showModal();
   dlg.scrollTop = 0;
+  if (window.matchMedia?.("(pointer:fine)").matches) {
+    work
+      .querySelector("textarea:not([readonly]),input[type=text]")
+      ?.focus({ preventScroll: true });
+  }
 }
+const hashTool = () => tools.find((t) => "#" + t.slug === location.hash);
+function followHash() {
+  const target = hashTool();
+  if (dlg.open && current !== target) dlg.close();
+  else if (target && !dlg.open) openTool(target, true);
+}
+window.addEventListener("hashchange", followHash);
 $("#close").onclick = () => dlg.close();
 dlg.onclose = () => {
   session++;
   work.replaceChildren();
   if (tab === 2) list();
+  const target = hashTool();
+  dlg.classList.remove("dropping");
+  const closed = current;
+  current = null;
+  if (target && target === closed) {
+    try {
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+    } catch {}
+  } else if (target) followHash();
 };
 dlg.onclick = (e) => {
-  if (e.target === dlg) {
-    const r = dlg.getBoundingClientRect();
-    if (
-      e.clientX < r.left ||
-      e.clientX > r.right ||
-      e.clientY < r.top ||
-      e.clientY > r.bottom
-    )
-      dlg.close();
-  }
+  if (e.target !== dlg) return;
+  const r = dlg.getBoundingClientRect();
+  if (
+    e.clientX < r.left ||
+    e.clientX > r.right ||
+    e.clientY < r.top ||
+    e.clientY > r.bottom
+  )
+    dlg.close();
 };
 $("#shelf").onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.open !== undefined) openTool(tools[+b.dataset.open]);
-  else {
-    const n = tools[+b.dataset.pin].title;
-    pins.has(n) ? pins.delete(n) : pins.add(n);
-    save("pins", [...pins]);
+  if (b.dataset.open !== undefined) return openTool(tools[+b.dataset.open]);
+  const t = tools[+b.dataset.pin],
+    name = t.title;
+  const next = t.card.nextElementSibling || t.card.previousElementSibling;
+  pins.has(name) ? pins.delete(name) : pins.add(name);
+  t.pin.setAttribute("aria-pressed", String(pins.has(name)));
+  save("pins", [...pins]);
+  if (tab === 1) {
     list();
+    (next?.querySelector(".pin") || tabs[1]).focus({ preventScroll: true });
   }
 };
-$("#views").onclick = (e) => {
-  const b = e.target.closest("button");
-  if (b) {
-    tab = +b.dataset.tab;
-    list();
-  }
-};
-$("#home").onclick = () => {
-  tab = 0;
+tabs.forEach(
+  (b, i) =>
+    (b.onclick = () => {
+      tab = i;
+      list();
+    }),
+);
+function clearFilters() {
   search.value = "";
   category.value = "";
   list();
+}
+$("#reset").onclick = () => {
+  clearFilters();
+  search.focus();
 };
+$("#home").onclick = () => {
+  tab = 0;
+  clearFilters();
+};
+function saveOffline() {
+  download("MunchKit.html", new Blob([offlineHTML], { type: "text/html" }));
+}
+$("#offline").onclick = saveOffline;
 $("#about").onclick = () =>
   openTool({
     title: "About MunchKit",
     render: () => {
       node(
         "p",
-        "Your files are processed in this tab. No account or upload is needed. Only theme, favorites and recent tool names are saved on this device.",
+        "Your files stay in this tab. Only the theme, favorites and recent tool names are saved in your browser when storage is available.",
       );
       node(
         "p",
-        "For offline use, download the single HTML file, then open it in a modern browser.",
+        "For offline use, save the HTML file and open it in a modern desktop browser. Use / to search and Enter to open the first result.",
       );
-      button("Save offline copy", () => {
-        download(
-          "MunchKit.html",
-          new Blob([offlineHTML], { type: "text/html" }),
-        );
-      });
-      button(
+      button("Save offline copy", saveOffline);
+      let snapshot;
+      const clear = button(
         "Clear favorites and recents",
         () => {
-          pins.clear();
-          recent = [];
-          save("pins", []);
-          save("recent", []);
+          if (!snapshot) {
+            snapshot = { pins: [...pins], recent };
+            pins.clear();
+            recent = [];
+            clear.textContent = "Undo clear";
+            status("Cleared. You can undo this until you close this window.");
+          } else {
+            snapshot.pins.forEach((n) => pins.add(n));
+            recent = snapshot.recent;
+            snapshot = null;
+            clear.textContent = "Clear favorites and recents";
+            status("Restored.");
+          }
+          save("pins", [...pins]);
+          save("recent", recent);
+          tools.forEach((t) =>
+            t.pin.setAttribute("aria-pressed", String(pins.has(t.title))),
+          );
           list();
-          status("Cleared.");
         },
         work,
         "secondary",
@@ -1167,27 +1524,37 @@ for (const cat of [...new Set(tools.map((t) => t.cat))].sort())
 category.onchange = list;
 search.oninput = list;
 document.onkeydown = (e) => {
-  if (dlg.open) return;
+  if (dlg.open || e.isComposing || e.altKey) return;
   if (
-    (e.key === "/" && document.activeElement !== search) ||
-    ((e.metaKey || e.ctrlKey) && e.key === "k")
+    (e.key === "/" &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      document.activeElement !== search) ||
+    ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k")
   ) {
     e.preventDefault();
     search.focus();
     search.select();
   }
-  if (e.key === "Enter" && document.activeElement === search)
+  if (e.key === "Enter" && document.activeElement === search && !e.repeat)
     $("#shelf .open")?.click();
 };
 function theme(dark) {
   document.documentElement.classList.toggle("dark", dark);
+  $("#theme").setAttribute("aria-pressed", String(dark));
+  $("#theme").title = dark ? "Switch to light mode" : "Switch to black mode";
+  $('meta[name="theme-color"]').content = dark ? "#000000" : "#f7f6f0";
   $("#theme").innerHTML = icon(dark ? "sun" : "moon");
-  draw();
 }
 $("#theme").onclick = () => {
-  let d = !document.documentElement.classList.contains("dark");
-  save("dark", d);
-  theme(d);
+  const dark = !document.documentElement.classList.contains("dark");
+  save("dark", dark);
+  theme(dark);
+  draw($("#theme"));
 };
-theme(read("dark", false));
+theme(read("dark", true) !== false);
+tools.forEach(createCard);
+$("#total").textContent = tools.length;
+draw(document);
 list();
+followHash();
