@@ -934,3 +934,49 @@ dialog.dropping input[type="file"] {
 .pw-settings input:disabled {
   opacity: 0.5;
 }
+.words-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.words-grid > div {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px;
+}
+.words-grid b {
+  font: 700 23px var(--head);
+  font-variant-numeric: tabular-nums;
+}
+.words-grid small {
+  color: var(--hint);
+  font-size: 13px;
+}
+.words-grid > div:first-child {
+  background: var(--tint);
+  color: var(--strong);
+}
+.words-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.words-breakdown:empty {
+  display: none;
+}
+.words-breakdown span {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 650;
+}
+@media (max-width: 540px) {
+  .words-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

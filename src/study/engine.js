@@ -171,6 +171,7 @@ export function validateDeck({
   round = null,
   firstMisses = null,
   reviewOn,
+  subject,
 }) {
   check(
     typeof title === "string" && title.length <= 120,
@@ -261,6 +262,9 @@ export function validateDeck({
     cards: clean,
     round: progress,
     firstMisses: initial,
+    ...(typeof subject === "string" && subject.trim()
+      ? { subject: subject.trim().slice(0, 80) }
+      : {}),
     ...(initial?.length && reviewLabel(reviewOn) ? { reviewOn } : {}),
   };
 }

@@ -52,6 +52,7 @@ export function reviewFirst(deck) {
 }
 export function answer(deck, correct) {
   grade(deck.round, correct);
+  delete deck.round.pendingAnswer;
   if (!done(deck)) return;
   if (!deck.firstMisses) {
     deck.firstMisses = missed(deck.round);

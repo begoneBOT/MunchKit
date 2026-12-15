@@ -13,14 +13,15 @@ On the live site choose **Offline use & credits → Save offline copy**, then op
 ## What's included
 
 - **Study** — [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) turns study lists and screenshots into flashcards, written quizzes, multiple-choice rounds and printable tests.
+- **Math** — [MunchCalc](https://begonebot.github.io/MunchKit/#munchcalc) has a scientific keypad, three function plots, tracing and a value table.
 - **Images** — Compress, convert, resize, crop, rotate, adjust and watermark photos.
 - **PDF** — Merge documents, extract and reorder pages, rotate pages or turn photos into a PDF.
-- **Text** — Count words, change case, clean lines, replace text and preview Markdown.
+- **Text** — [Count words and special characters](https://begonebot.github.io/MunchKit/#word-counter), change case, clean lines, replace text and preview Markdown.
 - **Developer** — Format JSON, encode and decode Base64 and URL components, generate UUIDs and convert Unix times.
 - **Data and files** — Convert CSV and JSON, compare data sizes, calculate SHA-256 and create ZIP archives.
 - **Design and utilities** — Pick colors, build gradients, generate QR codes and passwords, calculate percentages and compare dates.
 
-The toolkit contains 32 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+The toolkit contains 33 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
 
 ## Study with MunchRecall
 
@@ -28,19 +29,31 @@ Open [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) and choose
 
 | To do this | Use |
 | --- | --- |
-| Bring your own material | Paste two columns from a spreadsheet or your own Quizlet export. Or type one pair per line, such as `Capital of Japan :: Tokyo`. Open CSV, TSV and TXT files with **Open file**. There is no account connection. |
+| Organize by class | Name your set and type or choose a class. **New set** keeps previous sets. Search by class or title in the sidebar, then select a set and choose **Resume**. |
+| Import from Quizlet | On the web, [export your own set](https://help.quizlet.com/hc/en-us/articles/360034345672-Exporting-your-sets). Choose **Copy text**, then use MunchRecall’s **Quizlet** tab. Pick the same separators, check the preview and choose **Import set**. The default is a tab between sides and a new line between cards. If text contains a separator, pick a distinct custom separator in both tools. Quizlet exports exclude images. |
+| Bring your own material | Paste two columns from a spreadsheet. Or type one pair per line, such as `Capital of Japan :: Tokyo`. Open CSV, TSV and TXT files with **Open file**. There is no account connection. |
 | Include a diagram or handwritten answer | Choose **Add card**. Attach a screenshot of each side and crop it. For a PDF, take a screenshot of the relevant area first. Picture answers are self-graded. |
 | Practice by keyboard | Space reveals a flashcard, Left marks it missed and Right marks it correct. Use number keys for multiple choice. Enter checks a written answer. You can correct the grade yourself. |
 | Listen | **Listen** appears when the browser reports a local speech voice. It reads the visible side only. |
-| Save for tomorrow | **Save set** downloads a JSON file with the cards and completed grades. **Open file** restores it. For another set, save the first, then choose **New set**. |
+| Save for tomorrow | **Save set** downloads a JSON file with the class, cards, completed grades and review date. Choose **New set** and **Open file** to restore it as a separate set. |
 | Keep the first mistakes | **Save missed set** saves a fresh deck of the original misses, including those you later corrected. Text-only misses can also be downloaded as CSV. Choose JSON for an exact backup. |
 | Practice on paper | **Print practice test** opens the browser print dialog. Print or save as PDF. The answer key starts on a separate page. |
 
-Wait for **Saved in this browser**. MunchRecall autosaves one active set, drafts, pictures and completed grades in IndexedDB. Reopen it in the same browser profile and choose **Resume**. Ungraded answers restart. **Review first misses** lets you revisit mistakes the next day, even after correcting them. Use **Append image** for two-part screenshots.
+Wait for **Saved in this browser**. MunchRecall autosaves each set, drafts, pictures and completed grades in IndexedDB. When upgrading from a single set, look under **Unfiled**. Reopen it in the same browser profile and choose **Resume**. Written drafts stay in the browser. Revealed answers reset until graded. **Review first misses** lets you revisit mistakes the next day, even after correcting them. Use **Append image** for two-part screenshots.
 
-On shared computers clear your work with **New set** or **Clear draft**. Private browsing, clearing site data or unavailable storage can erase progress. Use **Save set** for a separate backup. The offline HTML download contains the app alone. Save your study file separately. Its contents are readable by anyone with access to that file.
+On shared computers remove each set with **Delete set** and use **Clear draft** or **Cancel** on unfinished work. Use one tab for edits. A stale tab will warn you instead of overwriting newer work. Private browsing, clearing site data or unavailable storage can erase progress. Use **Save set** for a separate backup. The offline HTML download contains the app alone. Save your study file separately. Its contents are readable by anyone with access to that file.
 
 Each set can hold 500 cards, 4,000 characters per side and 8 MiB of encoded pictures. Source images must be JPG, PNG or WebP up to 12 MiB and 32 megapixels. The editor scales pictures to at most 1,550 pixels on the long edge. Check fine details before relying on the result.
+
+## MunchCalc
+
+In **Calculate**, enter `sin(π/2)` in radians or `sin(90)` in degrees. **2nd** exposes inverse trig, powers of ten, exponential and cube root. Use `^` for exponentiation, `!` for integer factorials and `%` for division by 100. **Ans** reuses the last result. Calculations run locally using a bounded arithmetic parser.
+
+In **Y=**, enter `x^2-4` and `2x`. Choose **Graph** and trace at x = 2 for 0 and 4. Zoom and pan with the controls below the graph. **Table** uses the same expressions with editable starting value and step. A dash means the result is undefined or out of range. Graphs use sampled real values and can miss narrow features or discontinuities. This is an independent calculator with a subset of graphing-calculator functions.
+
+## Word counter
+
+Paste text or select a passage to update the counters. Whitespace separates words. Characters use Unicode code points, so a composite emoji may count as several. Special characters include punctuation and symbols, with up to 24 frequent symbols listed. Blank lines separate paragraphs. Sentence counts are estimates, especially on long texts. Reading time rounds up at 220 words per minute. **Copy** and **Download** export the counts for the current selection or the full text.
 
 ## Password generator
 

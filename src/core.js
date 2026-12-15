@@ -250,33 +250,7 @@ export function base64(s, mode) {
   return btoa(raw);
 }
 
-export function wordStats(s) {
-  let words = 0,
-    chars = 0,
-    nonSpace = 0,
-    lines = s ? 1 : 0;
-  let inWord = false,
-    previous = "";
-  for (const c of s) {
-    chars++;
-    if (c === "\r" || (c === "\n" && previous !== "\r")) lines++;
-    if (/\s/u.test(c)) inWord = false;
-    else {
-      nonSpace++;
-      if (!inWord) words++;
-      inWord = true;
-    }
-    previous = c;
-  }
-  const count = (n, label) => n + " " + label + (n === 1 ? "" : "s");
-  return [
-    count(words, "word"),
-    count(chars, "character"),
-    count(nonSpace, "non-space character"),
-    count(lines, "line"),
-    Math.ceil(words / 220) + " min read",
-  ].join("\n");
-}
+export { wordStats } from "./words.js";
 
 export function timestamp(input, mode) {
   const s = input.trim();

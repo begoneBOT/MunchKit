@@ -25,7 +25,7 @@ if (
   throw Error("The offline bundle must not require additional scripts.");
 let css = (
   await transform(
-    ["style", "study/study", "study/capture", "study/print"]
+    ["style", "study/study", "study/capture", "study/print", "calc/calc"]
       .map((f) => read("src/" + f + ".css", "utf8"))
       .join("\n"),
     {

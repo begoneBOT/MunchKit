@@ -3,7 +3,11 @@ import { el, face, field, row } from "./dom.js";
 import { attachReader } from "./audio.js";
 
 // Each question owns only its active controls and tears them down as a unit.
-export function mountQuestion(root, deck, { btn, focus, announce, advance }) {
+export function mountQuestion(
+  root,
+  deck,
+  { btn, focus, announce, advance, onDraft },
+) {
   const dialog = root.closest("dialog");
   let hotkey;
   const round = deck.round,
@@ -86,7 +90,16 @@ export function mountQuestion(root, deck, { btn, focus, announce, advance }) {
     hotkey = { " ": flip };
     el(controls, "small", "Press Space to reveal", "sr-help sr-keys");
   } else if (round.mode === "write") {
-    const input = field(controls, "Your answer", "text");
+    const input = field(
+      controls,
+      "Your answer",
+      "text",
+      round.pendingAnswer || "",
+    );
+    input.oninput = () => {
+      round.pendingAnswer = input.value;
+      onDraft();
+    };
     input.spellcheck = false;
     input.autocapitalize = "off";
     input.setAttribute("autocorrect", "off");

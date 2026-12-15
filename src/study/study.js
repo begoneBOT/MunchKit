@@ -1,4 +1,5 @@
-import { openStore, writer, unavailable } from "./storage.js";
+import { importPanel } from "./import.js";
+import { describe, openStore, writer, unavailable } from "./storage.js";
 import { reviewLabel } from "./review.js";
 import { attachImage } from "./capture.js";
 import { printPractice } from "./print.js";
@@ -39,8 +40,49 @@ function status(message, error = false) {
   warning = error;
   showStatus?.();
 }
+let settings = {},
+  active,
+  subject = "",
+  database,
+  refreshList,
+  changing;
+const temporary = new Map(),
+  directory = new Map();
+let lastWrite = Promise.resolve();
 function checkpoint() {
-  persist?.({ deck, draft, paste, prefs });
+  active ||= Array.from(crypto.getRandomValues(new Uint32Array(3))).join("-");
+  const snapshot = { id: active, deck, draft, paste, prefs, subject, settings };
+  const previous = directory.get(active);
+  if (deck || draft || paste) directory.set(active, describe(active, snapshot));
+  else directory.delete(active);
+  if (persist) {
+    const next = persist(snapshot);
+    lastWrite = Promise.all([lastWrite, next]).then(() => {});
+  } else if (directory.has(active)) temporary.set(active, snapshot);
+  else temporary.delete(active);
+  const current = directory.get(active);
+  if (
+    !previous ||
+    !current ||
+    Object.keys(current).some((k) => previous[k] !== current[k])
+  )
+    refreshList?.();
+}
+function loadState({ id, state }) {
+  active = id;
+  deck = state.deck;
+  draft = state.draft;
+  paste = state.paste || "";
+  settings = state.settings || {};
+  panel = paste && settings.quizlet ? "quizlet" : "paste";
+  subject = state.subject || "";
+  prefs = state.prefs || { mode: "flip", shuffle: false, reverse: false };
+  if (database)
+    status(
+      deck || draft || paste
+        ? "Saved in this browser"
+        : "Autosave ready in this browser",
+    );
 }
 function restore() {
   if (loading) return loading;
@@ -51,17 +93,11 @@ function restore() {
     return;
   }
   return (loading = openStore()
-    .then(({ state, write }) => {
-      deck = state.deck;
-      draft = state.draft;
-      paste = state.paste || "";
-      prefs = state.prefs || prefs;
-      persist = writer(write, status);
-      status(
-        deck || draft || paste
-          ? "Saved in this browser"
-          : "Autosave ready in this browser",
-      );
+    .then((db) => {
+      database = db;
+      for (const [id, item] of db.library) directory.set(id, item);
+      persist = writer(db.write, status);
+      loadState(db.initial);
     })
     .catch(() => status(unavailable, true)));
 }
@@ -71,7 +107,96 @@ let deck,
   panel = "paste";
 let prefs = { mode: "flip", shuffle: false, reverse: false };
 export function mountStudy(host, download) {
-  const root = el(host, "section", "", "recall");
+  const workspace = el(host, "div", "", "study-space");
+  const rail = el(workspace, "aside", "", "set-rail");
+  const main = el(workspace, "div", "", "study-main");
+  const newButton = btn(rail, "New set", () => switchTo(null), "primary");
+  const find = el(rail, "input");
+  find.type = "search";
+  find.placeholder = "Find sets or classes";
+  find.setAttribute("aria-label", find.placeholder);
+  const entries = el(rail, "div", "", "set-list");
+  const choices = el(main, "datalist");
+  choices.id = "class-names";
+  function redraw() {
+    const query = find.value.toLowerCase().trim();
+    const classes = new Map();
+    const names = new Set();
+    for (const item of directory.values()) {
+      if (item.subject) names.add(item.subject);
+      const label = item.subject || "Unfiled";
+      if (!(label + " " + item.title).toLowerCase().includes(query)) continue;
+      if (!classes.has(label)) classes.set(label, []);
+      classes.get(label).push(item);
+    }
+    choices.replaceChildren();
+    for (const name of names) el(choices, "option", name).value = name;
+    entries.replaceChildren();
+    newButton.disabled = !directory.has(active);
+    if (!classes.size)
+      el(
+        entries,
+        "p",
+        query
+          ? "No matching sets."
+          : "Your sets will appear here, grouped by class.",
+      );
+    for (const [label, items] of [...classes].sort(([a], [b]) =>
+      a.localeCompare(b),
+    )) {
+      el(entries, "h4", label);
+      for (const item of items) {
+        const b = btn(entries, "", () => switchTo(item.id), "set-link");
+        b.setAttribute("aria-current", String(item.id === active));
+        el(b, "b", item.title);
+        const details = item.draft
+          ? "Draft"
+          : item.total
+            ? item.graded + " / " + item.total + " answered"
+            : item.size + " cards";
+        el(b, "small", details);
+        if (item.reviewOn) el(b, "small", reviewLabel(item.reviewOn), "due");
+      }
+    }
+  }
+  find.oninput = redraw;
+  refreshList = redraw;
+  async function switchTo(id) {
+    if (changing) return;
+    if (
+      pictures.some((x) => x.busy()) ||
+      root.querySelector(".picture-crop:not([hidden])")
+    )
+      throw Error("Finish the image change before switching.");
+    if (id && active === id) {
+      ready();
+      return;
+    }
+    workspace.inert = true;
+    window.addEventListener("beforeunload", guardSwitch);
+    function guardSwitch(event) {
+      waitForSave(event);
+    }
+    changing = (async () => {
+      await lastWrite;
+      if (database && warning)
+        throw Error("Save a backup and reload before switching sets.");
+      const target = database
+        ? await database.select(id)
+        : { id, state: temporary.get(id) || {} };
+      loadState(target);
+    })();
+    try {
+      await changing;
+      find.value = "";
+      ready();
+    } finally {
+      window.removeEventListener("beforeunload", guardSwitch);
+      workspace.inert = false;
+      changing = null;
+    }
+  }
+  const root = el(main, "section", "", "recall");
   root.setAttribute("aria-label", "Study set");
   const indicator = el(root, "small", "", "sr-save");
   indicator.setAttribute("role", "status");
@@ -84,7 +209,7 @@ export function mountStudy(host, download) {
     releaseQuestion,
     screen = 0,
     disposed = false;
-  const note = el(host, "div", "", "sr-note");
+  const note = el(main, "div", "", "sr-note");
   note.setAttribute("role", "status");
   const announce = (message = "", error = false) => {
     note.textContent = message;
@@ -147,7 +272,7 @@ export function mountStudy(host, download) {
   function save(data) {
     download(
       data === deck ? "MunchRecall.json" : "MunchRecall-missed.json",
-      new Blob([packDeck(data)], { type: "application/json" }),
+      new Blob([packDeck({ ...data, subject })], { type: "application/json" }),
     );
     announce("Study file prepared. Open the JSON file here to continue.");
   }
@@ -160,10 +285,12 @@ export function mountStudy(host, download) {
     });
   }
   function enter(data) {
+    subject = data.subject || "";
     deck = data;
     paste = "";
     draft = null;
     panel = "paste";
+    settings = {};
     prefs = {
       mode: deck.round?.mode || "flip",
       reverse: deck.round?.reverse || false,
@@ -195,9 +322,10 @@ export function mountStudy(host, download) {
       },
       "sr-sample",
     );
-    const menu = row(root, "sr-switch");
+    const menu = row(root, "sr-switch sr-import");
     for (const [id, name] of [
       ["paste", "Paste list"],
+      ["quizlet", "Quizlet"],
       ["card", "Add card"],
       ["file", "Open file"],
     ]) {
@@ -214,7 +342,19 @@ export function mountStudy(host, download) {
       );
       b.setAttribute("aria-pressed", String(panel === id));
     }
-    if (panel === "paste") {
+    if (panel === "quizlet") {
+      importPanel(root, {
+        text: paste,
+        settings,
+        btn,
+        update: (text) => {
+          paste = text;
+          settings.quizlet = true;
+          checkpoint();
+        },
+        create: (cards) => enter(deckOf(cards, "Imported set")),
+      });
+    } else if (panel === "paste") {
       const box = field(
         root,
         "Questions and answers",
@@ -242,6 +382,7 @@ export function mountStudy(host, download) {
       box.oninput = () => {
         discard.hidden = !box.value;
         paste = box.value;
+        settings.quizlet = false;
         checkpoint();
       };
       el(
@@ -293,7 +434,7 @@ export function mountStudy(host, download) {
     el(
       root,
       "small",
-      "Up to 500 cards. One active set and drafts autosave on this device. On shared computers, clear your set before leaving.",
+      "Up to 500 cards. Sets and drafts autosave in this browser. Delete your sets before leaving a shared computer.",
       "sr-help",
     );
   }
@@ -374,6 +515,7 @@ export function mountStudy(host, download) {
           if (!window.confirm("Remove this card?")) return;
           draft = null;
           deck = deck.cards.length === 1 ? null : edited(deck, index, null);
+          if (!deck) subject = "";
           checkpoint();
           deck ? overview() : home();
         },
@@ -391,25 +533,35 @@ export function mountStudy(host, download) {
     );
     btn(
       bar,
-      "New set",
+      "Delete set",
       () => {
         if (
           !window.confirm(
-            "Delete this set and its scores from this browser? Choose Save set first to download a backup.",
+            "Delete this set and its scores from this browser? Download a backup first if needed.",
           )
         )
           return;
         deck = null;
-        panel = "paste";
+        draft = null;
         paste = "";
+        subject = "";
+        panel = "paste";
         checkpoint();
         home();
       },
-      "sr-link",
+      "sr-danger",
     );
-    const title = field(root, "Set name", "text", deck.title, 120);
+    const names = row(root, "sr-titles");
+    const title = field(names, "Set name", "text", deck.title, 120);
     title.oninput = () => {
       deck.title = title.value;
+      checkpoint();
+    };
+    const course = field(names, "Class", "text", subject, 80);
+    course.placeholder = "Type or choose a class";
+    course.setAttribute("list", "class-names");
+    course.oninput = () => {
+      subject = course.value;
       checkpoint();
     };
     if (deck.round) {
@@ -518,7 +670,7 @@ export function mountStudy(host, download) {
     el(
       root,
       "small",
-      "Save set downloads a backup. New set clears this browser’s copy, including scores and pictures.",
+      "Save set downloads a backup. New set keeps your other sets in the library.",
       "sr-help",
     );
     focus(bar.firstElementChild);
@@ -559,6 +711,7 @@ export function mountStudy(host, download) {
       btn,
       focus,
       announce,
+      onDraft: checkpoint,
       advance(correct) {
         answer(deck, correct);
         checkpoint();
@@ -645,11 +798,12 @@ export function mountStudy(host, download) {
   function ready() {
     if (disposed) return;
     showStatus();
+    redraw();
     if (draft) editor(draft.index);
     else if (deck) overview();
     else home();
   }
-  const init = restore();
+  const init = changing ? changing.catch(() => {}) : restore();
   if (init) {
     indicator.textContent = "Checking for saved work…";
     init.then(ready);
@@ -657,6 +811,7 @@ export function mountStudy(host, download) {
   return () => {
     disposed = true;
     showStatus = undefined;
+    refreshList = undefined;
     clear();
   };
 }

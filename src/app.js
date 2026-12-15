@@ -1,3 +1,5 @@
+import { countText, report } from "./words.js";
+import { mountCalculator } from "./calc/calculator.js";
 import { passphrase } from "./phrase.js";
 import {
   createIcons,
@@ -57,7 +59,6 @@ import {
   pdfWork,
   csv,
   base64,
-  wordStats,
   password,
   color,
 } from "./core.js";
@@ -786,6 +787,14 @@ tool(
   "quizlet school student practice test exam study flash cards learn vocabulary missed questions screenshot deck",
 );
 tool(
+  "MunchCalc",
+  "Study",
+  "calculator",
+  "Graph functions, explore tables and calculate with a scientific keypad.",
+  () => mountCalculator(work),
+  "graphing calculator ti 84 ti-84 plus calculate84 trigonometry math algebra radians degrees",
+);
+tool(
   "QR code maker",
   "Utilities",
   "qr-code",
@@ -832,8 +841,72 @@ tool(
   "Word counter",
   "Text",
   "type",
-  "Count words, characters and read time.",
-  transform(wordStats),
+  "Count words, special characters, sentences and read time.",
+  () => {
+    const text = field("Your text", "area");
+    text.placeholder =
+      "Paste your writing here. Select a passage to count just that part.";
+    text.rows = 7;
+    const bar = line();
+    const scope = node("p", "Entire text", "", bar);
+    button(
+      "Clear",
+      () => {
+        text.value = "";
+        refresh();
+        text.focus();
+      },
+      bar,
+      "secondary",
+    );
+    const grid = node("div", "", "words-grid");
+    const counters = [
+      ["words", "Words"],
+      ["characters", "Characters"],
+      ["nonSpace", "Without whitespace"],
+      ["special", "Special characters"],
+      ["letters", "Letters"],
+      ["digits", "Digits"],
+      ["spaces", "Spaces"],
+      ["whitespace", "Whitespace"],
+      ["sentences", "Sentences"],
+      ["paragraphs", "Paragraphs"],
+      ["lines", "Lines"],
+      ["minutes", "Min to read"],
+    ].map(([key, label]) => {
+      const tile = node("div", "", "", grid);
+      const value = node("b", "", "", tile);
+      node("small", label, "", tile);
+      return [value, key];
+    });
+    const breakdown = node("div", "", "words-breakdown");
+    node(
+      "p",
+      "Words are separated by whitespace. Characters are Unicode code points. Special characters include punctuation and symbols. Blank lines separate paragraphs. Reading time assumes 220 words per minute.",
+    );
+    const out = output("MunchKit-counts.txt");
+    function refresh() {
+      const selected = text.selectionStart !== text.selectionEnd;
+      const sample = selected
+        ? text.value.slice(text.selectionStart, text.selectionEnd)
+        : text.value;
+      const stats = countText(sample);
+      scope.textContent = selected ? "Selected passage" : "Entire text";
+      for (const [tile, key] of counters)
+        tile.textContent = stats[key].toLocaleString();
+      breakdown.replaceChildren();
+      if (stats.special) {
+        node("small", "Most frequent symbols", "", breakdown);
+        for (const [symbol, n] of stats.symbols)
+          node("span", symbol + " × " + n, "", breakdown);
+      }
+      out.value = report(stats);
+      status();
+    }
+    text.oninput = text.onselect = text.onkeyup = text.onmouseup = refresh;
+    refresh();
+  },
+  "MunchCount punctuation letters whitespace digits paragraphs symbols character count reading time",
 );
 tool(
   "Color picker",
@@ -1615,7 +1688,7 @@ $("#about").onclick = () =>
     render: () => {
       node(
         "p",
-        "Your files stay on this device. MunchRecall autosaves one set, drafts, images and progress in this browser. Choose New set to clear it. Theme, favorites and recent tool names are also saved when storage is available.",
+        "Your files stay on this device. MunchRecall saves classes, sets, drafts, images and progress in this browser. Use Delete set to remove each set. Theme, favorites and recent tool names are also saved when storage is available.",
       );
       node(
         "p",
