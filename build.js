@@ -24,11 +24,16 @@ if (
 )
   throw Error("The offline bundle must not require additional scripts.");
 let css = (
-  await transform(read("src/style.css", "utf8"), {
-    loader: "css",
-    minify: true,
-    target: ["chrome105", "safari16", "firefox121"],
-  })
+  await transform(
+    ["style", "study/study", "study/capture", "study/print"]
+      .map((f) => read("src/" + f + ".css", "utf8"))
+      .join("\n"),
+    {
+      loader: "css",
+      minify: true,
+      target: ["chrome105", "safari16", "firefox121"],
+    },
+  )
 ).code;
 for (const font of ["space-grotesk", "dm-sans"]) {
   const base = "node_modules/@fontsource-variable/" + font;

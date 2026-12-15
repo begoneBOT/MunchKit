@@ -40,7 +40,9 @@ import {
   Percent,
   Calculator,
   NotebookPen,
+  Layers,
 } from "lucide";
+import { mountStudy } from "./study/study.js";
 import QRCode from "qrcode";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -101,6 +103,7 @@ const icons = {
   Percent,
   Calculator,
   NotebookPen,
+  Layers,
 };
 const $ = (s) => document.querySelector(s),
   draw = (root) =>
@@ -770,6 +773,16 @@ tool(
   transform(formatJSON, ["Pretty print", "Minify"], "data.json"),
 );
 tool(
+  "MunchRecall",
+  "Study",
+  "layers",
+  "Make flashcards, take quizzes and retry mistakes.",
+  () => {
+    disposeStudy = mountStudy(work, download);
+  },
+  "quizlet school student practice test exam study flash cards learn vocabulary missed questions screenshot deck",
+);
+tool(
   "QR code maker",
   "Utilities",
   "qr-code",
@@ -1317,7 +1330,7 @@ tool(
   },
 );
 function receiveFiles(event, transfer) {
-  const picker = work.querySelector('input[type="file"]');
+  const picker = work.querySelector('input[type="file"]:not([hidden])');
   if (!picker || !transfer?.files?.length) return;
   event.preventDefault();
   if (picker.disabled) return;
@@ -1349,7 +1362,7 @@ function receiveFiles(event, transfer) {
 dlg.addEventListener("dragover", (event) => {
   if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
   event.preventDefault();
-  if (work.querySelector('input[type="file"]:enabled'))
+  if (work.querySelector('input[type="file"]:not([hidden]):enabled'))
     dlg.classList.add("dropping");
 });
 dlg.addEventListener("dragleave", (event) => {
@@ -1366,9 +1379,12 @@ dlg.addEventListener("paste", (event) => {
   if (current?.cat === "Images" && event.clipboardData?.files?.length)
     receiveFiles(event, event.clipboardData);
 });
+let disposeStudy;
 let current = null,
   releasePreview;
 function cleanTool() {
+  disposeStudy?.();
+  disposeStudy = undefined;
   releasePreview?.();
   releasePreview = undefined;
   dlg.classList.remove("dropping");
@@ -1399,7 +1415,7 @@ function openTool(t, fromURL = false) {
   }
   dlg.showModal();
   dlg.scrollTop = 0;
-  if (window.matchMedia?.("(pointer:fine)").matches) {
+  if (!disposeStudy && window.matchMedia?.("(pointer:fine)").matches) {
     work
       .querySelector("textarea:not([readonly]),input[type=text]")
       ?.focus({ preventScroll: true });
@@ -1488,7 +1504,7 @@ $("#about").onclick = () =>
     render: () => {
       node(
         "p",
-        "Your files stay in this tab. Only the theme, favorites and recent tool names are saved in your browser when storage is available.",
+        "Your files stay in this tab. Study sets stay in this tab until reload or clearing. Only the theme, favorites and recent tool names are saved in your browser when storage is available.",
       );
       node(
         "p",

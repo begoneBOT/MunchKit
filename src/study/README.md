@@ -1,0 +1,25 @@
+# MunchRecall structure
+
+The app registers one Study tool in `src/app.js`. The HTML bundle includes the study modules and styles, so file URLs work offline. Only opening the tool mounts its interface. The host owns navigation and downloads. The study module owns the active deck.
+
+| Module | Responsibility |
+| --- | --- |
+| `engine.js` | Parse pairs, compare answers, shuffle indices and validate the versioned JSON format. No DOM dependencies. |
+| `session.js` | Start a full round or retry, score attempts, apply edits and build exports. |
+| `study.js` | Mount and dispose the editor, overview, library and results. Guard against delayed file reads from old screens. |
+| `practice.js` and `dom.js` | Render one question, reveal its answer, and handle keyboard shortcuts and grading. Render user input with text nodes. |
+| `capture.js`, `audio.js`, `print.js` | Handle optional image, local speech and printing APIs independently. Clean up when the interaction ends. |
+
+## State
+
+A version 1 file has format `munchkit-study`, a title, cards, an optional round and optional firstMisses. Each card has front and back strings with optional inline images. A round stores mode, direction, ordered card indices and a prefix of boolean grades. Draft answers never enter the backup. A saved round resumes from the first ungraded card.
+
+A full round uses all indices exactly once. Completing it records the missed indices. A retry uses only the most recent misses. It preserves the original list until the user starts over or changes the cards. For example, after 31 correct out of 40 and six corrections, the counters read 31/40, 6 and 3. The missed-set export still contains nine cards.
+
+## Release checks
+
+1. Run `npm run build` then `npm test` at the repository root. Commit the generated `docs/index.html` with source changes.
+2. In Chrome and WebKit, open the study link and test a narrow phone layout and desktop keyboard navigation. Try a 500-card list. The library should show at most ten rows, and a quiz should mount one question at a time.
+3. Save a partial round. Reload, open its JSON file and check the next question. Complete a retry and compare both exported decks. Check grades after a written self-correction.
+4. Crop and attach separate question and solution pictures. Check the answer stays hidden until reveal. Print to PDF and verify a new page for the answer key.
+5. Save a clean HTML copy. Disconnect the network, reopen that copy and load the saved deck. Confirm switching tools cancels active speech. Absence of a local voice must leave the quiz usable.

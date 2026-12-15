@@ -12,6 +12,7 @@ On the live site choose **Offline use & credits → Save offline copy**, then op
 
 ## What's included
 
+- **Study** — [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) turns study lists and screenshots into flashcards, written quizzes, multiple-choice rounds and printable tests.
 - **Images** — Compress, convert, resize, crop, rotate, adjust and watermark photos.
 - **PDF** — Merge documents, extract and reorder pages, rotate pages or turn photos into a PDF.
 - **Text** — Count words, change case, clean lines, replace text and preview Markdown.
@@ -19,7 +20,25 @@ On the live site choose **Offline use & credits → Save offline copy**, then op
 - **Data and files** — Convert CSV and JSON, compare data sizes, calculate SHA-256 and create ZIP archives.
 - **Design and utilities** — Pick colors, build gradients, generate QR codes and passwords, calculate percentages and compare dates.
 
-This first release has 31 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+The toolkit contains 32 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+
+## Study with MunchRecall
+
+Open [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) and choose **Try 6 cards**. Choose a mode and start studying. On the first pass, mark one card as missed, finish the round, then retry it. The results distinguish what you knew at first from what you corrected.
+
+| To do this | Use |
+| --- | --- |
+| Bring your own material | Paste two columns from a spreadsheet or your own Quizlet export. Or type one pair per line, such as `Capital of Japan :: Tokyo`. Open CSV, TSV and TXT files with **Open file**. There is no account connection. |
+| Include a diagram or handwritten answer | Choose **Add card**. Attach a screenshot of each side and crop it. For a PDF, take a screenshot of the relevant area first. Picture answers are self-graded. |
+| Practice by keyboard | Space reveals a flashcard, Left marks it missed and Right marks it correct. Use number keys for multiple choice. Enter checks a written answer. You can correct the grade yourself. |
+| Listen | **Listen** appears when the browser reports a local speech voice. It reads the visible side only. |
+| Save for tomorrow | **Save set** downloads a JSON file with the cards and completed grades. **Open file** restores it. For another set, save the first, then choose **New set**. |
+| Keep the first mistakes | **Save missed set** saves a fresh deck of the original misses, including those you later corrected. Text-only misses can also be downloaded as CSV. Choose JSON for an exact backup. |
+| Practice on paper | **Print practice test** opens the browser print dialog. Print or save as PDF. The answer key starts on a separate page. |
+
+A set stays in memory in this tab until cleared or reloaded. Closing the tool keeps it available in the same tab. The offline HTML download contains the app alone. Save your study file separately. Its contents are readable by anyone with access to that file.
+
+Each set can hold 500 cards, 4,000 characters per side and 8 MiB of encoded pictures. Source images must be JPG, PNG or WebP up to 12 MiB and 32 megapixels. The editor scales pictures to at most 1,550 pixels on the long edge. Check fine details before relying on the result.
 
 ## Tips
 
@@ -37,6 +56,8 @@ Use standard unencrypted PDFs. Forms, signatures and annotations may change in t
 
 ## Development
 
+The [study module guide](src/study/README.md) describes the data model and browser checks.
+
 The PDF engine initializes on the first PDF operation. Its code stays inside the HTML file so the offline copy works without a connection. The build checks for unexpected script dependencies.
 
 Use Node.js 24 or newer and npm.
@@ -53,4 +74,4 @@ The app code is MIT licensed. See [credits](docs/credits.txt) for the licenses o
 
 ## Research
 
-[Student access to practice tools](research/student-access.md) documents a problem under investigation. MunchRecall is a proposal and is outside the current 31-tool release.
+[Student access to practice tools](research/student-access.md) records the original proposal and free alternatives. The first implementation focuses on portable practice sets and first-round misses. Student demand remains unmeasured.
