@@ -6,6 +6,26 @@ A personal toolbox that fits in one HTML file. Search with **/**, press **Enter*
 
 The app opens in black mode. Use the sun or moon in the header to change the theme. It remembers your choice when local storage is available. Bookmark an open tool to return directly to it, for example [Merge PDFs](https://begonebot.github.io/MunchKit/#merge-pdfs). The URL holds only the tool name.
 
+## Start with a file
+
+Open `docs/index.html`. Choose files at the top or drop them onto the homepage. Select a suggested tool to load the same files in their original order. Choose **Clear** to release the selection. Suggestions use short file headers and extensions. A file that looks like a PDF can still fail when opened. Text and CSV are suggested by extension.
+
+In **Image compressor**, enter a maximum in decimal KB for a strict upload limit. Leave it blank for one encoding pass. For JPEG and WebP the quality setting is a ceiling. The compressor tries up to seven quality levels and checks the blob size before download. It preserves the requested dimensions. If the target is impossible, set a smaller width or change format. PNG never uses lossy quality. Re-encoding can remove tags and JPEG cannot preserve transparency. Use MunchTag for credit edits.
+
+The [xfiles catalog](https://xfiles.tech/) inspired the file-first entry and size constraint. MunchKit implements them locally with the existing toolbox, signature reader and browser encoders.
+
+## MunchTag
+
+Open `docs/index.html` and choose **Files → MunchTag**. Drop in one file to inspect available credits, file details, camera and location tags. Add or edit the title, authors, keywords, rating and rights details. **Download copy** embeds your edits in a new JPEG, PNG, WebP, XMP or compatible PDF. Original image data stays intact. Existing EXIF and IPTC fields, including GPS and older credits, can remain.
+
+**Download XMP** saves metadata separately for any file. Keep it beside the original. Files above 120 MiB get basic file information and a separate XMP only. **Raw data → Download report** exports the readable original fields as JSON. Review location and device details before sharing. Metadata alone cannot establish authorship.
+
+## Syscall table
+
+Choose **Developer → Syscall table**. Search by name, decimal or hexadecimal. Expand a match for the entry point and an optional external source link. Export all filtered matches as TSV. This offline reference covers Linux 6.12 MIPS O32 only. It does not execute calls.
+
+Inspired by [W3Challs](https://syscalls.w3challs.com/?arch=mips_o32). The 436 entries in `src/o32.json` use the [Linux O32 table](https://github.com/torvalds/linux/blob/v6.12/arch/mips/kernel/syscalls/syscall_o32.tbl) and [4000 base](https://github.com/torvalds/linux/blob/v6.12/arch/mips/include/uapi/asm/unistd.h). The generic [declarations](https://github.com/torvalds/linux/blob/v6.12/include/linux/syscalls.h) supply simplified argument hints where one matching prototype exists. These can differ from userspace wrapper arguments. Mapped handlers may depend on kernel configuration.
+
 ## Use offline
 
 On the live site choose **Offline use & credits → Save offline copy**, then open the downloaded HTML file in a modern desktop browser. The file includes the JavaScript, fonts, styles and credits. You can also open `docs/index.html` directly from a checkout.
@@ -21,7 +41,7 @@ On the live site choose **Offline use & credits → Save offline copy**, then op
 - **Data and files** — Convert CSV and JSON, compare data sizes, calculate SHA-256 and create ZIP archives.
 - **Design and utilities** — Pick colors, build gradients, generate QR codes and passwords, calculate percentages and compare dates.
 
-The toolkit contains 33 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+The toolkit contains 35 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
 
 ## Study with MunchRecall
 

@@ -25,7 +25,14 @@ if (
   throw Error("The offline bundle must not require additional scripts.");
 let css = (
   await transform(
-    ["style", "study/study", "study/capture", "study/print", "calc/calc"]
+    [
+      "style",
+      "study/study",
+      "study/capture",
+      "study/print",
+      "calc/calc",
+      "tag/editor",
+    ]
       .map((f) => read("src/" + f + ".css", "utf8"))
       .join("\n"),
     {
@@ -47,7 +54,7 @@ for (const font of ["space-grotesk", "dm-sans"]) {
     ) +
     ') format("woff2")}';
 }
-let notices = "";
+let notices = "Linux v6.12 MIPS O32 reference data\narch/mips/kernel/syscalls/syscall_o32.tbl (GPL-2.0 WITH Linux-syscall-note)\nGeneric parameter facts from include/linux/syscalls.h (GPL-2.0-only)\nhttps://github.com/torvalds/linux/tree/v6.12\n\n";
 for (const pkg of [...packages].sort()) {
   const license = ls(pkg).find((f) =>
     /^(license|licence|copying)(\.|$)/i.test(f),

@@ -6,7 +6,7 @@ import { unzipSync, strFromU8 } from "fflate";
 test("Every catalog card opens a working form and discards it on close", async (t) => {
   const { q, open, titles } = app(t);
   const tools = titles();
-  assert.equal(tools.length, 33);
+  assert.equal(tools.length, 35);
   assert.equal(new Set(tools).size, tools.length);
   for (const title of tools) {
     open(title);

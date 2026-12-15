@@ -1,3 +1,7 @@
+import { syscalls } from "./syscall.js";
+import { mountRouter } from "./route.js";
+import { encodeLimited } from "./encode-limit.js";
+import { mountTag } from "./tag/editor.js";
 import { countText, report } from "./words.js";
 import { mountCalculator } from "./calc/calculator.js";
 import { passphrase } from "./phrase.js";
@@ -45,6 +49,7 @@ import {
   Calculator,
   NotebookPen,
   Layers,
+  FilePenLine,
 } from "lucide";
 import { mountStudy } from "./study/study.js";
 import QRCode from "qrcode";
@@ -108,6 +113,7 @@ const icons = {
   Calculator,
   NotebookPen,
   Layers,
+  FilePenLine,
 };
 const $ = (s) => document.querySelector(s),
   draw = (root) =>
@@ -526,6 +532,18 @@ function imageTool(type) {
       );
     quality.min = width.min = 1;
     quality.max = 100;
+    let limit;
+    if (type === "compress") {
+      limit = field("Maximum KB (optional)", "number");
+      limit.min = 1;
+      limit.max = 120000;
+      limit.placeholder = "e.g. 200";
+      node(
+        "small",
+        "1 KB = 1,000 bytes. JPEG and WebP adjust quality up to your setting. PNG keeps its quality. Re-encoding may remove metadata. JPEG flattens transparency.",
+        "file-hint",
+      );
+    }
     width.max = 12000;
     let rotation, mark, frame, adjust;
     if (type === "rotate")
@@ -659,6 +677,7 @@ function imageTool(type) {
     for (const control of [
       width,
       quality,
+      limit,
       format,
       rotation,
       mark,
@@ -673,7 +692,7 @@ function imageTool(type) {
         if (control === width) customWidth = true;
         if (control === frame && !customWidth) defaultWidth();
         // Quality only affects encoding. Batch all other edits once per frame.
-        if (control !== quality && !pending)
+        if (control !== quality && control !== limit && !pending)
           pending = requestAnimationFrame(preview);
       };
     }
@@ -709,15 +728,29 @@ function imageTool(type) {
     button("Download image", async () => {
       if (!bitmap) throw Error("Choose a supported image first.");
       const size = layout();
-      const q = quality.disabled ? 1 : number(quality, 1, 100, true) / 100;
+      const q = quality.disabled ? 100 : number(quality, 1, 100, true);
+      const cap =
+        limit && (limit.value || limit.validity.badInput)
+          ? number(limit, 1, 120000, true) * 1000
+          : 0;
       const mime = "image/" + format.value.toLowerCase();
       const revision = version,
         target = document.createElement("canvas");
       status("Encoding image…");
-      let blob;
+      let blob, used;
       try {
         drawImage(target, size, false);
-        blob = await new Promise((resolve) => target.toBlob(resolve, mime, q));
+        const result = await encodeLimited(
+          (factor) =>
+            new Promise((resolve) => target.toBlob(resolve, mime, factor)),
+          mime,
+          q,
+          cap,
+          () => id === session && revision === version,
+        );
+        if (!result) return;
+        blob = result.blob;
+        used = result.quality;
       } finally {
         target.width = target.height = 0;
       }
@@ -738,7 +771,17 @@ function imageTool(type) {
       const original = f.files[0].size;
       const change = Math.round((100 * (original - blob.size)) / original);
       status(
-        "Output " +
+        (cap
+          ? "Verified " +
+            blob.size.toLocaleString() +
+            " bytes ≤ " +
+            cap.toLocaleString() +
+            (quality.disabled
+              ? ""
+              : " · Quality " + used + (used < 20 ? " (low)" : "")) +
+            " · "
+          : "") +
+          "Output " +
           (blob.size / 1024).toFixed(1) +
           " KiB · Original " +
           (original / 1024).toFixed(1) +
@@ -759,7 +802,7 @@ tool(
   "image-down",
   "Shrink a photo for email or the web.",
   imageTool("compress"),
-  "jpg jpeg png webp",
+  "jpg jpeg png webp kilobytes target limit kb reduce size 20kb 50kb 100kb 200kb 500kb 1mb",
 );
 tool(
   "Merge PDFs",
@@ -782,7 +825,7 @@ tool(
   "layers",
   "Make flashcards, take quizzes and retry mistakes.",
   () => {
-    disposeStudy = mountStudy(work, download);
+    disposeWorkspace = mountStudy(work, download);
   },
   "quizlet school student practice test exam study flash cards learn vocabulary missed questions screenshot deck",
 );
@@ -1139,6 +1182,16 @@ tool(
   imageTool("rotate"),
 );
 tool(
+  "MunchTag",
+  "Files",
+  "file-pen-line",
+  "Inspect file metadata and add author credits to a copy.",
+  () => {
+    disposeWorkspace = mountTag(work, download);
+  },
+  "photo image metadata author creator copyright tag keywords xmp exif iptc gps properties file info jpeg png pdf",
+);
+tool(
   "Watermark",
   "Images",
   "stamp",
@@ -1292,6 +1345,14 @@ tool(
       });
     });
   },
+);
+tool(
+  "Syscall table",
+  "Developer",
+  "file-search",
+  "Look up Linux MIPS O32 system calls by name or number.",
+  () => syscalls({ node, field, button, download }),
+  "syscalls syscall linux mips o32 mips_o32 system calls kernel hex registers ABI",
 );
 tool(
   "Base64",
@@ -1563,12 +1624,12 @@ dlg.addEventListener("paste", (event) => {
   if (current?.cat === "Images" && event.clipboardData?.files?.length)
     receiveFiles(event, event.clipboardData);
 });
-let disposeStudy;
+let disposeWorkspace;
 let current = null,
   releasePreview;
 function cleanTool() {
-  disposeStudy?.();
-  disposeStudy = undefined;
+  disposeWorkspace?.();
+  disposeWorkspace = undefined;
   releasePreview?.();
   releasePreview = undefined;
   dlg.classList.remove("dropping");
@@ -1576,6 +1637,7 @@ function cleanTool() {
 }
 function openTool(t, fromURL = false) {
   if (dlg.open) return;
+  clearRoutes();
   session++;
   current = t;
   status();
@@ -1599,7 +1661,7 @@ function openTool(t, fromURL = false) {
   }
   dlg.showModal();
   dlg.scrollTop = 0;
-  if (!disposeStudy && window.matchMedia?.("(pointer:fine)").matches) {
+  if (!disposeWorkspace && window.matchMedia?.("(pointer:fine)").matches) {
     work
       .querySelector("textarea:not([readonly]),input[type=text]")
       ?.focus({ preventScroll: true });
@@ -1764,6 +1826,12 @@ $("#theme").onclick = () => {
   draw($("#theme"));
 };
 theme(read("dark", true) !== false);
+const clearRoutes = mountRouter(dlg, (title, transfer) => {
+  const tool = tools.find((t) => t.title === title);
+  if (!tool) throw Error("Tool unavailable");
+  openTool(tool);
+  receiveFiles(new Event("drop"), transfer);
+});
 tools.forEach(createCard);
 $("#total").textContent = tools.length;
 draw(document);

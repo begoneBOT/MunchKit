@@ -10,7 +10,7 @@
     <meta name="theme-color" content="#000000" />
     <meta
       name="description"
-      content="33 tools by Munch for study, images, PDFs and everyday work. Use them in your browser or save a copy for offline use."
+      content="35 tools by Munch for study, images, PDFs and everyday work. Use them in your browser or save a copy for offline use."
     />
     <title>MunchKit · Local tools</title>
     <link
@@ -71,6 +71,9 @@
               autocomplete="off"
             /><kbd>/</kbd></label
           >
+          <button id="pick-files" aria-controls="routes">Choose files</button>
+          <span class="route-hint">or drop them here to find tools</span>
+          <section id="routes" aria-label="Suggested tools" aria-live="polite" hidden></section>
         </div>
         <div class="art" aria-hidden="true"><!--ART--></div>
       </section>
