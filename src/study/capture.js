@@ -1,21 +1,38 @@
 // A card retains only the compressed pixels. Never persist filenames or source files.
-async function encode(image, [top, right, bottom, left]) {
+async function encode(image, [top, right, bottom, left], previous) {
   const w = image.naturalWidth,
     h = image.naturalHeight;
   if (!w || !h || w * h > 32_000_000)
     throw Error("Choose a smaller picture, up to 32 megapixels.");
   const width = (w * (100 - left - right)) / 100;
   const height = (h * (100 - top - bottom)) / 100;
-  const scale = Math.min(1, 1550 / Math.max(width, height));
+  const targetWidth = Math.max(width, previous?.naturalWidth || 0);
+  const firstRatio = previous
+    ? previous.naturalHeight / previous.naturalWidth
+    : 0;
+  const secondRatio = height / width;
+  const outputWidth = Math.min(
+    targetWidth,
+    1550,
+    1550 / (firstRatio + secondRatio),
+  );
+  const firstHeight = Math.round(outputWidth * firstRatio);
+  const secondHeight = Math.min(
+    1550 - firstHeight,
+    Math.round(outputWidth * secondRatio),
+  );
+  if (previous && (!firstHeight || outputWidth < 1 || !secondHeight))
+    throw Error("Crop these images before joining them.");
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.width = Math.max(1, Math.round(outputWidth));
+  canvas.height = Math.max(1, firstHeight + secondHeight);
   try {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw Error("Your browser cannot process this picture.");
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = "high";
+    if (previous) ctx.drawImage(previous, 0, 0, canvas.width, firstHeight);
     ctx.drawImage(
       image,
       (w * left) / 100,
@@ -23,9 +40,9 @@ async function encode(image, [top, right, bottom, left]) {
       width,
       height,
       0,
-      0,
+      firstHeight,
       canvas.width,
-      canvas.height,
+      canvas.height - firstHeight,
     );
     for (const quality of [0.89, 0.66]) {
       const blob = await new Promise((resolve) =>
@@ -46,7 +63,7 @@ async function encode(image, [top, right, bottom, left]) {
   }
 }
 
-export function attachImage(host, { label, value = "", onChange }) {
+export function attachImage(host, { label, value = "", onChange, input }) {
   let revision = 0,
     disposed = false,
     busy = false;
@@ -59,6 +76,8 @@ export function attachImage(host, { label, value = "", onChange }) {
     <div class="picture-actions">
       <input type="file" accept="image/jpeg,image/png,image/webp" hidden>
       <button type="button" class="secondary"></button>
+      <input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <button type="button">Append image</button>
       <button type="button">Crop</button>
       <button type="button">Remove</button>
       <span>Drop or paste here</span>
@@ -75,11 +94,16 @@ export function attachImage(host, { label, value = "", onChange }) {
   const preview = get(".picture-preview"),
     img = get("img"),
     mask = get(".picture-preview div");
-  const picker = get("input"),
-    actions = get(".picture-actions"),
+  const [picker, appendPicker] = host.querySelectorAll("input[type=file]");
+  const actions = get(".picture-actions"),
     panel = get(".picture-crop");
   const status = get('[role="status"]');
-  const [add, crop, remove, apply, cancel] = host.querySelectorAll("button");
+  const [add, append, crop, remove, apply, cancel] =
+    host.querySelectorAll("button");
+  appendPicker.setAttribute(
+    "aria-label",
+    "Append " + label.toLowerCase() + " image",
+  );
   img.alt = label + " preview";
   picker.setAttribute("aria-label", "Choose " + label.toLowerCase() + " image");
 
@@ -87,7 +111,7 @@ export function attachImage(host, { label, value = "", onChange }) {
     panel.hidden = true;
     actions.hidden = false;
     mask.hidden = true;
-    preview.hidden = crop.hidden = remove.hidden = !value;
+    preview.hidden = append.hidden = crop.hidden = remove.hidden = !value;
     if (value) img.src = value;
     else img.removeAttribute("src");
     add.textContent = value ? "Replace image" : "Add image";
@@ -95,10 +119,10 @@ export function attachImage(host, { label, value = "", onChange }) {
   }
   function setBusy(state) {
     busy = state;
-    crop.disabled = apply.disabled = state;
+    append.disabled = crop.disabled = apply.disabled = state;
     host.setAttribute("aria-busy", String(state));
   }
-  async function update(file, edges = [0, 0, 0, 0]) {
+  async function update(file, edges = [0, 0, 0, 0], join = false) {
     if (disposed) return;
     const id = ++revision;
     let url;
@@ -117,15 +141,31 @@ export function attachImage(host, { label, value = "", onChange }) {
         url = URL.createObjectURL(file);
       }
       source.src = url || value;
-      await source.decode();
+      try {
+        await source.decode();
+      } catch (e) {
+        if (!file || revision !== id) throw e;
+        // Some browsers cannot decode blob URLs created from pasted files.
+        source.src = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(e);
+          reader.readAsDataURL(file);
+        });
+        await source.decode();
+      }
       if (id !== revision) return;
-      const result = await encode(source, edges);
+      if (join) {
+        await img.decode();
+        if (id !== revision) return;
+      }
+      const result = await encode(source, edges, join ? img : null);
       if (id !== revision) return;
       setBusy(false);
       onChange(result);
       if (disposed) return;
       value = result;
-      show(file ? "Image ready." : "Crop applied.");
+      show(join ? "Images joined." : file ? "Image ready." : "Crop applied.");
       if (!file) crop.focus();
     } catch (e) {
       if (id === revision)
@@ -139,15 +179,31 @@ export function attachImage(host, { label, value = "", onChange }) {
     }
   }
   add.onclick = () => picker.click();
+  let appendRevision;
+  append.onclick = () => {
+    appendRevision = revision;
+    appendPicker.click();
+  };
+  appendPicker.onchange = () => {
+    const file = appendPicker.files[0];
+    appendPicker.value = "";
+    if (file && value && revision === appendRevision)
+      update(file, undefined, true);
+  };
   picker.onchange = () => {
     const file = picker.files[0];
     picker.value = "";
     if (file) update(file);
   };
   host.ondragover = (event) => event.preventDefault();
-  host.ondrop = host.onpaste = (event) => {
+  function receive(event) {
     const files = (event.dataTransfer || event.clipboardData)?.files;
     if (!files?.length) return;
+    if (
+      event.type === "paste" &&
+      !Array.from(files).some((file) => /^image\//i.test(file.type))
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     if (files.length !== 1) {
@@ -155,7 +211,9 @@ export function attachImage(host, { label, value = "", onChange }) {
       return;
     }
     update(files[0]);
-  };
+  }
+  host.ondrop = host.onpaste = receive;
+  input?.addEventListener("paste", receive);
   remove.onclick = () => {
     revision++;
     setBusy(false);
@@ -210,6 +268,7 @@ export function attachImage(host, { label, value = "", onChange }) {
       disposed = true;
       revision++;
       busy = false;
+      input?.removeEventListener("paste", receive);
       host.ondrop = host.ondragover = host.onpaste = null;
       host.replaceChildren();
     },

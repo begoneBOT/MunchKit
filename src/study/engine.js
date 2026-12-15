@@ -1,3 +1,4 @@
+import { reviewLabel } from "./review.js";
 import Papa from "papaparse";
 
 export const MAX_CARDS = 500;
@@ -164,7 +165,13 @@ export function choices(cards, index, reverse = false) {
 }
 
 // Reconstruct from known fields only. Never restore markup, external URLs or handlers.
-function validateDeck({ title, cards, round = null, firstMisses = null }) {
+export function validateDeck({
+  title,
+  cards,
+  round = null,
+  firstMisses = null,
+  reviewOn,
+}) {
   check(
     typeof title === "string" && title.length <= 120,
     "Use a deck title up to 120 characters.",
@@ -254,6 +261,7 @@ function validateDeck({ title, cards, round = null, firstMisses = null }) {
     cards: clean,
     round: progress,
     firstMisses: initial,
+    ...(initial?.length && reviewLabel(reviewOn) ? { reviewOn } : {}),
   };
 }
 

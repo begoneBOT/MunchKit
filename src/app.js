@@ -1,3 +1,4 @@
+import { passphrase } from "./phrase.js";
 import {
   createIcons,
   ShieldCheck,
@@ -17,6 +18,7 @@ import {
   Palette,
   KeyRound,
   Scan,
+  Copy,
   RotateCw,
   FileOutput,
   FileImage,
@@ -80,6 +82,7 @@ const icons = {
   Palette,
   KeyRound,
   Scan,
+  Copy,
   RotateCw,
   FileOutput,
   FileImage,
@@ -897,25 +900,133 @@ tool(
   "Password generator",
   "Utilities",
   "key-round",
-  "Make a random password locally.",
+  "Generate passwords or passphrases locally.",
   () => {
-    const row = line(),
-      length = field("Length", "number", 20, row),
-      kind = field(
-        "Alphabet",
-        ["All characters", "Letters and digits"],
-        undefined,
-        row,
-      );
-    const act = line(),
-      out = output();
-    const gen = () => {
-      out.value = "";
-      out.value = password(number(length, 8, 256, true), kind.value);
+    let words = false;
+    const owner = session;
+    const tabs = node("div", "", "pw-tabs");
+    const pw = button("Password", () => switchMode(false), tabs, ""),
+      phrase = button("Passphrase", () => switchMode(true), tabs, "");
+    const box = node("div", "", "pw-preview");
+    const out = node("output", "", "", box);
+    out.setAttribute("aria-label", "Generated value");
+    out.setAttribute("aria-live", "off");
+    out.translate = false;
+    const action = (name, image, run) => {
+      const b = button("", run, box, "square");
+      b.title = name;
+      b.setAttribute("aria-label", name);
+      b.innerHTML = icon(image);
+      return b;
     };
-    live([length, kind], gen);
-    button("Generate another", gen, act);
+    action("Generate another", "rotate-cw", generate);
+    action("Copy", "copy", async () => {
+      const text = out.textContent;
+      if (!text) throw Error("Check your options first.");
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        if (owner !== session || out.textContent !== text) return;
+        const range = document.createRange();
+        range.selectNodeContents(out);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (!document.execCommand?.("copy"))
+          throw Error("Use your keyboard to copy the selected text.");
+      }
+      if (owner === session && out.textContent === text) status("Copied.");
+    });
+    draw(box);
+    const passwords = node("div", "", "pw-settings");
+    const phrases = node("div", "", "pw-settings");
+    function numeric(parent, name, initial, min, max) {
+      const el = field(name, "number", initial, parent);
+      el.min = min;
+      el.max = max;
+      return el;
+    }
+    function check(parent, name, checked = true) {
+      const label = node("label", "", "pw-check", parent);
+      const el = node("input", "", "", label);
+      el.type = "checkbox";
+      el.checked = checked;
+      label.append(name);
+      return el;
+    }
+    const length = numeric(passwords, "Length · 8–256", 20, 8, 256);
+    const group = node("div", "", "line", passwords);
+    const upper = check(group, "A–Z"),
+      lower = check(group, "a–z"),
+      digits = check(group, "0–9"),
+      symbols = check(group, "!@#$%^&*-_+=");
+    const limits = node("div", "", "line", passwords);
+    const nums = numeric(limits, "Minimum numbers", 1, 0, 256),
+      special = numeric(limits, "Minimum special", 1, 0, 256);
+    const exclude = check(
+      passwords,
+      "Exclude similar characters (0 O 1 I l)",
+      false,
+    );
+    const pair = node("div", "", "line", phrases);
+    const count = numeric(pair, "Words · 5–20", 10, 5, 20);
+    const sep = field("Separator", "text", "-", pair);
+    sep.maxLength = 5;
+    const caps = check(phrases, "Capitalize words"),
+      numbered = check(phrases, "Include a number");
+    function generate() {
+      out.replaceChildren();
+      status();
+      nums.disabled = !digits.checked;
+      special.disabled = !symbols.checked;
+      try {
+        const text = words
+          ? passphrase(
+              count.valueAsNumber,
+              sep.value,
+              caps.checked,
+              numbered.checked,
+            )
+          : password(length.valueAsNumber, {
+              upper: upper.checked,
+              lower: lower.checked,
+              digits: digits.checked,
+              symbols: symbols.checked,
+              exclude: exclude.checked,
+              minDigits: nums.valueAsNumber,
+              minSymbols: special.valueAsNumber,
+            });
+        for (const part of text.match(/[0-9]+|[a-z]+|[^a-z0-9]+/gi))
+          node(
+            "span",
+            part,
+            /^[0-9]/.test(part)
+              ? "pw-digit"
+              : /^[a-z]/i.test(part)
+                ? ""
+                : "pw-symbol",
+            out,
+          );
+      } catch (e) {
+        status(e.message, true);
+      }
+    }
+    function switchMode(value) {
+      words = value;
+      passwords.hidden = words;
+      phrases.hidden = !words;
+      pw.setAttribute("aria-pressed", String(!words));
+      phrase.setAttribute("aria-pressed", String(words));
+      generate();
+    }
+    for (const el of work.querySelectorAll("input")) el.oninput = generate;
+    node(
+      "p",
+      "Generated on this device. Nothing is saved. Copy before closing.",
+    );
+    switchMode(false);
   },
+  "passphrase random words",
 );
 tool(
   "Photo editor",
@@ -1504,7 +1615,7 @@ $("#about").onclick = () =>
     render: () => {
       node(
         "p",
-        "Your files stay in this tab. Study sets stay in this tab until reload or clearing. Only the theme, favorites and recent tool names are saved in your browser when storage is available.",
+        "Your files stay on this device. MunchRecall autosaves one set, drafts, images and progress in this browser. Choose New set to clear it. Theme, favorites and recent tool names are also saved when storage is available.",
       );
       node(
         "p",

@@ -1,3 +1,5 @@
+import { openStore, writer, unavailable } from "./storage.js";
+import { reviewLabel } from "./review.js";
 import { attachImage } from "./capture.js";
 import { printPractice } from "./print.js";
 import { parsePairs, packDeck } from "./engine.js";
@@ -10,6 +12,7 @@ import {
   loadStudyFile,
   modes,
   playable,
+  reviewFirst,
   retryCSV,
   retryFile,
   sample,
@@ -18,8 +21,50 @@ import {
 } from "./session.js";
 import { el, field, row } from "./dom.js";
 
-// Keep one study set in this tab. Save/restore is explicit so an exported
-// MunchKit HTML file never carries study material or student answers.
+// The active set belongs to this browser. HTML exports always use a clean copy.
+let loading,
+  persist,
+  showStatus,
+  statusText = "",
+  warning = false;
+function waitForSave(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+function status(message, error = false) {
+  if (message === "Saving…")
+    window.addEventListener("beforeunload", waitForSave);
+  else window.removeEventListener("beforeunload", waitForSave);
+  statusText = message;
+  warning = error;
+  showStatus?.();
+}
+function checkpoint() {
+  persist?.({ deck, draft, paste, prefs });
+}
+function restore() {
+  if (loading) return loading;
+  try {
+    if (!globalThis.indexedDB) throw Error();
+  } catch {
+    status(unavailable, true);
+    return;
+  }
+  return (loading = openStore()
+    .then(({ state, write }) => {
+      deck = state.deck;
+      draft = state.draft;
+      paste = state.paste || "";
+      prefs = state.prefs || prefs;
+      persist = writer(write, status);
+      status(
+        deck || draft || paste
+          ? "Saved in this browser"
+          : "Autosave ready in this browser",
+      );
+    })
+    .catch(() => status(unavailable, true)));
+}
 let deck,
   paste = "",
   draft,
@@ -28,6 +73,12 @@ let prefs = { mode: "flip", shuffle: false, reverse: false };
 export function mountStudy(host, download) {
   const root = el(host, "section", "", "recall");
   root.setAttribute("aria-label", "Study set");
+  const indicator = el(root, "small", "", "sr-save");
+  indicator.setAttribute("role", "status");
+  showStatus = () => {
+    indicator.textContent = statusText;
+    indicator.classList.toggle("warning", warning);
+  };
   const dialog = host.closest("dialog");
   let pictures = [],
     releaseQuestion,
@@ -49,7 +100,7 @@ export function mountStudy(host, download) {
   }
   function reset() {
     clear();
-    root.replaceChildren();
+    root.replaceChildren(indicator);
     announce();
     dialog.scrollTop = 0;
   }
@@ -118,6 +169,7 @@ export function mountStudy(host, download) {
       reverse: deck.round?.reverse || false,
       shuffle: false,
     };
+    checkpoint();
     if (deck.round) return done(deck) ? results() : question();
     overview();
   }
@@ -134,7 +186,13 @@ export function mountStudy(host, download) {
     btn(
       intro,
       "Try 6 cards",
-      () => enter(deckOf(sample.slice(), "Computer science · Basics")),
+      () => {
+        if (
+          !paste ||
+          window.confirm("Replace your pasted draft with the example?")
+        )
+          enter(deckOf(sample.slice(), "Computer science · Basics"));
+      },
       "sr-sample",
     );
     const menu = row(root, "sr-switch");
@@ -167,7 +225,25 @@ export function mountStudy(host, download) {
       box.placeholder = "Capital of Japan :: Tokyo\nLargest ocean :: Pacific";
       box.rows = 5;
       box.spellcheck = false;
-      box.oninput = () => (paste = box.value);
+      const discard = btn(
+        root,
+        "Clear draft",
+        () => {
+          if (!window.confirm("Delete the pasted list from this browser?"))
+            return;
+          paste = box.value = "";
+          discard.hidden = true;
+          checkpoint();
+          focus(box);
+        },
+        "sr-link",
+      );
+      discard.hidden = !paste;
+      box.oninput = () => {
+        discard.hidden = !box.value;
+        paste = box.value;
+        checkpoint();
+      };
       el(
         root,
         "p",
@@ -194,7 +270,13 @@ export function mountStudy(host, download) {
         announce("Reading file…");
         try {
           const next = await loadStudyFile(f);
-          if (!disposed && screen === before) enter(next);
+          if (
+            !disposed &&
+            screen === before &&
+            (!paste ||
+              window.confirm("Replace your pasted draft with this file?"))
+          )
+            enter(next);
         } catch (e) {
           if (!disposed && screen === before) announce(e.message, true);
         } finally {
@@ -211,7 +293,7 @@ export function mountStudy(host, download) {
     el(
       root,
       "small",
-      "Up to 500 cards. Save a set before reloading or leaving this tab.",
+      "Up to 500 cards. One active set and drafts autosave on this device. On shared computers, clear your set before leaving.",
       "sr-help",
     );
   }
@@ -222,7 +304,7 @@ export function mountStudy(host, download) {
     const card = draft.card;
     heading(
       replacing ? "Edit card" : "Add a card",
-      "Type or attach a screenshot on each side. For a PDF, take a screenshot of the question and crop it here.",
+      "Type or paste a screenshot into each side. Use Append image for a question or solution that spans two pages.",
     );
     for (const [side, label] of [
       ["front", "Question"],
@@ -231,12 +313,19 @@ export function mountStudy(host, download) {
       const wrap = el(root, "div", "", "sr-entry");
       const input = field(wrap, label, "area", card[side]);
       input.rows = 2;
-      input.oninput = () => (card[side] = input.value);
+      input.oninput = () => {
+        card[side] = input.value;
+        checkpoint();
+      };
       pictures.push(
         attachImage(el(wrap, "div"), {
           label,
+          input,
           value: card[side + "Image"],
-          onChange: (v) => (card[side + "Image"] = v),
+          onChange: (v) => {
+            card[side + "Image"] = v;
+            checkpoint();
+          },
         }),
       );
     }
@@ -251,9 +340,16 @@ export function mountStudy(host, download) {
         if (!card[side] && !card[side + "Image"])
           throw Error("Add text or a picture on both sides.");
       }
+      if (
+        !deck &&
+        paste &&
+        !window.confirm("Replace your pasted draft with this card?")
+      )
+        return;
       deck = edited(deck || deckOf([]), index, card);
       draft = null;
       paste = "";
+      checkpoint();
       if (again) editor(deck.cards.length);
       else overview();
     };
@@ -265,6 +361,7 @@ export function mountStudy(host, download) {
       "Cancel",
       () => {
         draft = null;
+        checkpoint();
         deck ? overview() : home();
       },
       "sr-link",
@@ -277,6 +374,7 @@ export function mountStudy(host, download) {
           if (!window.confirm("Remove this card?")) return;
           draft = null;
           deck = deck.cards.length === 1 ? null : edited(deck, index, null);
+          checkpoint();
           deck ? overview() : home();
         },
         "sr-danger",
@@ -297,19 +395,23 @@ export function mountStudy(host, download) {
       () => {
         if (
           !window.confirm(
-            "Clear this set and its scores? Save a set first if you want to keep it.",
+            "Delete this set and its scores from this browser? Choose Save set first to download a backup.",
           )
         )
           return;
         deck = null;
         panel = "paste";
         paste = "";
+        checkpoint();
         home();
       },
       "sr-link",
     );
     const title = field(root, "Set name", "text", deck.title, 120);
-    title.oninput = () => (deck.title = title.value);
+    title.oninput = () => {
+      deck.title = title.value;
+      checkpoint();
+    };
     if (deck.round) {
       const go = row(root, "sr-panel sr-between");
       el(
@@ -329,6 +431,18 @@ export function mountStudy(host, download) {
         "primary",
       );
     }
+    if (done(deck) && deck.reviewOn) {
+      const review = row(root, "sr-panel sr-between");
+      el(
+        review,
+        "strong",
+        reviewLabel(deck.reviewOn) +
+          " · " +
+          deck.firstMisses.length +
+          " missed on the first try",
+      );
+      btn(review, "Review first misses", beginReview, "sr-link");
+    }
     const box = el(root, "div", "", "sr-modes");
     const switcher = row(box, "sr-switch");
     const help = el(box, "p");
@@ -342,6 +456,7 @@ export function mountStudy(host, download) {
           () => {
             prefs.mode = key;
             refresh();
+            checkpoint();
           },
           "sr-tab",
         ),
@@ -374,6 +489,7 @@ export function mountStudy(host, download) {
       check.onchange = () => {
         prefs[key] = check.checked;
         refresh();
+        checkpoint();
       };
     }
     btn(
@@ -388,6 +504,7 @@ export function mountStudy(host, download) {
         )
           return;
         start(deck, prefs);
+        checkpoint();
         question();
       },
       "primary",
@@ -401,7 +518,7 @@ export function mountStudy(host, download) {
     el(
       root,
       "small",
-      "Save a JSON file to keep cards and scores after reload. Print includes a separate answer key.",
+      "Save set downloads a backup. New set clears this browser’s copy, including scores and pictures.",
       "sr-help",
     );
     focus(bar.firstElementChild);
@@ -444,10 +561,16 @@ export function mountStudy(host, download) {
       announce,
       advance(correct) {
         answer(deck, correct);
+        checkpoint();
         if (done(deck)) results();
         else question();
       },
     });
+  }
+  function beginReview() {
+    reviewFirst(deck);
+    checkpoint();
+    question();
   }
   function results() {
     reset();
@@ -479,6 +602,7 @@ export function mountStudy(host, download) {
             },
             true,
           );
+          checkpoint();
           question();
         },
         "primary",
@@ -489,13 +613,20 @@ export function mountStudy(host, download) {
     } else btn(root, "Study again", overview, "primary");
     if (deck.firstMisses.length) {
       const block = el(root, "div", "", "sr-modes");
-      el(block, "b", "First-round misses · " + deck.firstMisses.length);
+      el(
+        block,
+        "b",
+        (reviewLabel(deck.reviewOn) || "First-round misses") +
+          " · " +
+          deck.firstMisses.length,
+      );
       el(
         block,
         "p",
-        "Keep the original mistakes for tomorrow, including any you corrected.",
+        "Review the original mistakes, including any you corrected. Your first score stays the same.",
       );
       const bar = row(block);
+      btn(bar, "Review first misses", beginReview);
       btn(bar, "Save missed set", () => save(retryFile(deck)));
       if (
         !deck.firstMisses.some(
@@ -511,11 +642,21 @@ export function mountStudy(host, download) {
       }
     }
   }
-  if (draft) editor(draft.index);
-  else if (deck) overview();
-  else home();
+  function ready() {
+    if (disposed) return;
+    showStatus();
+    if (draft) editor(draft.index);
+    else if (deck) overview();
+    else home();
+  }
+  const init = restore();
+  if (init) {
+    indicator.textContent = "Checking for saved work…";
+    init.then(ready);
+  } else ready();
   return () => {
     disposed = true;
+    showStatus = undefined;
     clear();
   };
 }

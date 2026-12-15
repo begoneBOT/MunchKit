@@ -341,3 +341,16 @@
   font-size: 14px;
   min-width: 80px;
 }
+.recall .sr-save {
+  order: 10;
+  font-size: 13px;
+  color: var(--good);
+  text-align: center;
+}
+.recall .sr-save.warning {
+  order: -1;
+  background: var(--soft);
+  padding: 10px;
+  border-radius: 12px;
+  color: var(--strong);
+}

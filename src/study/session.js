@@ -1,3 +1,4 @@
+import { nextReview } from "./review.js";
 import Papa from "papaparse";
 import {
   playable,
@@ -34,12 +35,36 @@ export function start(deck, options, retry = false) {
     throw Error("Choose a mode available for these cards.");
   const indices = retry ? missed(deck.round) : undefined;
   const round = startRound(deck.cards, { ...options, indices });
-  if (!retry) deck.firstMisses = null;
+  if (!retry) {
+    deck.firstMisses = null;
+    delete deck.reviewOn;
+  }
   deck.round = round;
+}
+export function reviewFirst(deck) {
+  if (!done(deck) || !deck.firstMisses?.length)
+    throw Error("Finish the round first.");
+  deck.round = startRound(deck.cards, {
+    mode: deck.round.mode,
+    reverse: deck.round.reverse,
+    indices: deck.firstMisses,
+  });
 }
 export function answer(deck, correct) {
   grade(deck.round, correct);
-  if (done(deck)) deck.firstMisses ??= missed(deck.round);
+  if (!done(deck)) return;
+  if (!deck.firstMisses) {
+    deck.firstMisses = missed(deck.round);
+    if (deck.firstMisses.length) deck.reviewOn = nextReview();
+  } else if (
+    deck.firstMisses.length &&
+    deck.round.order.length === deck.firstMisses.length &&
+    (!deck.reviewOn || deck.reviewOn < nextReview())
+  ) {
+    // Early retries never cancel tomorrow's check.
+    if (missed(deck.round).length) deck.reviewOn = nextReview();
+    else delete deck.reviewOn;
+  }
 }
 export const done = (deck) =>
   !!deck.round && deck.round.order.length === deck.round.answers.length;

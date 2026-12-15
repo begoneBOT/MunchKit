@@ -860,3 +860,77 @@ dialog.dropping input[type="file"] {
   background: var(--tint);
   outline: 2px solid var(--strong);
 }
+.pw-tabs,
+.pw-preview,
+.pw-settings {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  padding: 14px;
+}
+.pw-tabs {
+  border-radius: 32px;
+  padding: 5px;
+  background: var(--soft);
+}
+.pw-tabs button {
+  flex: 1;
+  padding: 9px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 28px;
+}
+.pw-tabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.pw-preview {
+  background: var(--soft);
+  gap: 4px;
+}
+.pw-preview output {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  user-select: all;
+  overflow-wrap: anywhere;
+  font:
+    600 19px/1.55 ui-monospace,
+    monospace;
+}
+.pw-digit {
+  color: #185fb7;
+}
+.pw-symbol {
+  color: #b32244;
+}
+.dark .pw-digit {
+  color: #7ab9ff;
+}
+.dark .pw-symbol {
+  color: #ff8497;
+}
+.pw-settings {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#work .pw-settings label.pw-check {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  min-width: 0;
+  flex: 0 0 auto;
+  gap: 7px;
+  min-height: 32px;
+}
+#work .pw-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.pw-settings input:disabled {
+  opacity: 0.5;
+}

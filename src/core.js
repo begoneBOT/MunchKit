@@ -1,3 +1,4 @@
+import { indexBelow } from "./phrase.js";
 import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import Papa from "papaparse";
 // esbuild inlines this module in the offline file, but initializes it on demand.
@@ -390,15 +391,42 @@ export async function zipFiles(files, progress = () => {}) {
 export function password(n, mode) {
   if (!Number.isInteger(n) || n < 8 || n > 256)
     throw Error("Choose 8–256 characters.");
-  const chars =
-    "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789" +
-    (mode === "All characters" ? "!@#$%^&*-_+=" : "");
-  let s = "";
-  while (s.length < n)
-    for (const x of crypto.getRandomValues(new Uint8Array(n)))
-      if (x < 256 - (256 % chars.length) && s.length < n)
-        s += chars[x % chars.length];
-  return s;
+  const options =
+    typeof mode === "object"
+      ? mode
+      : { symbols: mode === "All characters", exclude: true };
+  const {
+    upper = true,
+    lower = true,
+    digits = true,
+    symbols = true,
+    minDigits = 1,
+    minSymbols = 1,
+    exclude = false,
+  } = options;
+  const groups = [
+    [upper ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ" : "", 1],
+    [lower ? "abcdefghijklmnopqrstuvwxyz" : "", 1],
+    [digits ? "0123456789" : "", minDigits],
+    [symbols ? "!@#$%^&*-_+=" : "", minSymbols],
+  ];
+  let pool = "";
+  const result = [];
+  for (const [alphabet, min] of groups) {
+    if (!alphabet) continue;
+    const chars = exclude ? alphabet.replace(/[0O1Il]/g, "") : alphabet;
+    if (!Number.isInteger(min) || min < 0 || min > n - result.length)
+      throw Error("Reduce the minimum counts or increase the length.");
+    pool += chars;
+    for (let i = 0; i < min; i++) result.push(chars[indexBelow(chars.length)]);
+  }
+  if (!pool) throw Error("Choose at least one character group.");
+  while (result.length < n) result.push(pool[indexBelow(pool.length)]);
+  for (let i = n - 1; i > 0; i--) {
+    const j = indexBelow(i + 1);
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result.join("");
 }
 export function color(s) {
   if (!/^#[0-9a-f]{6}$/i.test(s)) throw Error("Enter a six-digit hex color.");

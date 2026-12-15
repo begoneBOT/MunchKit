@@ -36,9 +36,15 @@ Open [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) and choose
 | Keep the first mistakes | **Save missed set** saves a fresh deck of the original misses, including those you later corrected. Text-only misses can also be downloaded as CSV. Choose JSON for an exact backup. |
 | Practice on paper | **Print practice test** opens the browser print dialog. Print or save as PDF. The answer key starts on a separate page. |
 
-A set stays in memory in this tab until cleared or reloaded. Closing the tool keeps it available in the same tab. The offline HTML download contains the app alone. Save your study file separately. Its contents are readable by anyone with access to that file.
+Wait for **Saved in this browser**. MunchRecall autosaves one active set, drafts, pictures and completed grades in IndexedDB. Reopen it in the same browser profile and choose **Resume**. Ungraded answers restart. **Review first misses** lets you revisit mistakes the next day, even after correcting them. Use **Append image** for two-part screenshots.
+
+On shared computers clear your work with **New set** or **Clear draft**. Private browsing, clearing site data or unavailable storage can erase progress. Use **Save set** for a separate backup. The offline HTML download contains the app alone. Save your study file separately. Its contents are readable by anyone with access to that file.
 
 Each set can hold 500 cards, 4,000 characters per side and 8 MiB of encoded pictures. Source images must be JPG, PNG or WebP up to 12 MiB and 32 megapixels. The editor scales pictures to at most 1,550 pixels on the long edge. Check fine details before relying on the result.
+
+## Password generator
+
+Switch between passwords and passphrases. Adjust character groups, minimum counts, length, ambiguous characters, word count, capitalization, digits and separators. The generator uses Web Crypto and a built-in 256-word list. It never autosaves generated values. Copy sends the value to your clipboard.
 
 ## Tips
 

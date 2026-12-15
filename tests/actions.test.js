@@ -130,15 +130,21 @@ test("Color fields synchronize and gradient export matches the selected stops", 
 test("Password and UUID generators enforce limits and regenerate requested formats", async (t) => {
   const { q, open, input, result, action } = app(t);
   open("Password generator");
-  await input("select", "Letters and digits");
+  const generated = () => q(".pw-preview output").textContent;
+  q(".pw-settings .line label:last-child input").click();
   await input("input[type=number]", "32");
-  const first = result();
-  await action("Generate another");
-  assert.match(result(), /^[a-z0-9]{32}$/i);
-  assert.notEqual(result(), first);
+  const first = generated();
+  await q('[aria-label="Generate another"]').onclick();
+  assert.match(generated(), /^[a-z0-9]{32}$/i);
+  assert.notEqual(generated(), first);
   await input("input[type=number]", "7");
-  assert.equal(result(), "");
+  assert.equal(generated(), "");
   assert.ok(q("#status.error"));
+  await action("Passphrase");
+  assert.equal(generated().split("-").length, 10);
+  assert.match(generated(), /[0-9]/);
+  await input('[name="separator"]', ".");
+  assert.equal(generated().split(".").length, 10);
   q("#close").click();
   open("UUID generator");
   await input("input[type=number]", "8");
