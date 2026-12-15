@@ -1292,6 +1292,45 @@ tool(
   ),
 );
 tool(
+  "Line numbers",
+  "Text",
+  "arrow-down-a-z",
+  "Number a draft or remove its numbered prefixes.",
+  transform(
+    (s, m) =>
+      m === "Remove numbers"
+        ? s.replace(/^\d+\. /gm, "")
+        : s
+            .split("\n")
+            .map((v, i) => i + 1 + ". " + v)
+            .join("\n"),
+    ["Add numbers", "Remove numbers"],
+    "lines.txt",
+  ),
+);
+tool(
+  "Slug generator",
+  "Text",
+  "arrow-down-a-z",
+  "Turn titles into lowercase URL slugs, one per line.",
+  transform(
+    (s, m) =>
+      s
+        .split("\n")
+        .map(
+          (v) =>
+            v
+              .normalize("NFC")
+              .toLowerCase()
+              .match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)
+              ?.join(m === "Hyphens" ? "-" : "_") || "",
+        )
+        .join("\n"),
+    ["Hyphens", "Underscores"],
+    "slugs.txt",
+  ),
+);
+tool(
   "Clean lines",
   "Text",
   "arrow-down-a-z",

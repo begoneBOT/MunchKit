@@ -233,3 +233,19 @@ test("QR preview encodes every module and only downloads the current input", asy
     assert.equal(q("#status.error"), null);
   }
 });
+
+test("Slug generation keeps non-Latin text and separates titles", async (t) => {
+  const { open, input, result } = app(t);
+  open("Slug generator");
+  await input("textarea", " Hello, World!\nCafé & 東京");
+  assert.equal(result(), "hello-world\ncafé-東京");
+});
+test("Line numbers round-trip blank lines and indentation", async (t) => {
+  const { open, input, result } = app(t);
+  open("Line numbers");
+  await input("textarea", "  A\n\nB");
+  assert.equal(result(), "1.   A\n2. \n3. B");
+  await input("textarea", result());
+  await input("select", "Remove numbers");
+  assert.equal(result(), "  A\n\nB");
+});

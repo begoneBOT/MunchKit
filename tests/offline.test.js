@@ -30,7 +30,7 @@ test("Bundled file works without a server or localStorage and exports a clean co
     d = w.document,
     q = (s) => d.querySelector(s);
   try {
-    assert.equal(d.querySelectorAll(".card").length, 35);
+    assert.equal(d.querySelectorAll(".card").length, 37);
     assert.equal(q("script[src],link[rel=stylesheet],iframe"), null);
     assert.match(q("meta[http-equiv]").content, /connect-src 'none'/);
     q("#search").value = "JSON formatter";
@@ -53,7 +53,7 @@ test("Bundled file works without a server or localStorage and exports a clean co
     const copy = await w.saved.text();
     assert.ok(!copy.includes("SAMPLE_INPUT"));
     const fresh = offline(copy);
-    assert.equal(fresh.document.querySelectorAll(".card").length, 35);
+    assert.equal(fresh.document.querySelectorAll(".card").length, 37);
     assert.equal(fresh.document.querySelector("dialog").open, false);
     fresh.close();
   } finally {

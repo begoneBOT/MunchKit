@@ -36,12 +36,12 @@ On the live site choose **Offline use & credits → Save offline copy**, then op
 - **Math** — [MunchCalc](https://begonebot.github.io/MunchKit/#munchcalc) has a scientific keypad, three function plots, tracing and a value table.
 - **Images** — Compress, convert, resize, crop, rotate, adjust and watermark photos.
 - **PDF** — Merge documents, extract and reorder pages, rotate pages or turn photos into a PDF.
-- **Text** — [Count words and special characters](https://begonebot.github.io/MunchKit/#word-counter), change case, clean lines, replace text and preview Markdown.
+- **Text** — [Count words and special characters](https://begonebot.github.io/MunchKit/#word-counter), generate URL slugs, number lines, change case, clean lines, replace text and preview Markdown.
 - **Developer** — Format JSON, encode and decode Base64 and URL components, generate UUIDs and convert Unix times.
 - **Data and files** — Convert CSV and JSON, compare data sizes, calculate SHA-256 and create ZIP archives.
 - **Design and utilities** — Pick colors, build gradients, generate QR codes and passwords, calculate percentages and compare dates.
 
-The toolkit contains 35 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+The toolkit contains 37 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
 
 ## Study with MunchRecall
 
