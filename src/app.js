@@ -37,9 +37,10 @@ import { registerWriting } from "./bench/text.js";
 import { openPDF } from "./bench/engines.js";
 import { syscalls } from "./syscall.js";
 import { registerPDFEditor } from "./pdfedit/index.js";
-import { registerMedia } from "./media.js";
+import { canEncodeWebP, registerMedia } from "./media.js";
 import { mountRouter } from "./route.js";
 import { encodeLimited } from "./encode-limit.js";
+import { adjustPhoto } from "./photo-adjustments.js";
 import { mountTag } from "./tag/editor.js";
 import { countText, report } from "./words.js";
 import { mountCalculator } from "./calc/calculator.js";
@@ -649,11 +650,20 @@ async function decodePhoto(file) {
 function imageTool(type) {
   return () => {
     const f = files("image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp");
+    // Some browsers can open WebP but encode a PNG when asked to save WebP.
+    // Offer only supported targets before the first export or search preset.
+    const webp = !globalThis.CanvasRenderingContext2D || canEncodeWebP();
+    const preferred =
+      webp && ["compress", "convert"].includes(type)
+        ? "WebP"
+        : type === "compress"
+          ? "JPEG"
+          : "PNG";
     const row = line(),
       format = field(
         "Export as",
-        ["JPEG", "PNG", "WebP"],
-        ["compress", "convert"].includes(type) ? "WebP" : "PNG",
+        webp ? ["JPEG", "PNG", "WebP"] : ["JPEG", "PNG"],
+        preferred,
         row,
       ),
       quality = field("Quality (1–100)", "number", 82, row),
@@ -665,6 +675,12 @@ function imageTool(type) {
       );
     quality.min = width.min = 1;
     quality.max = 100;
+    if (!webp)
+      node(
+        "small",
+        "WebP export is unavailable in this browser. JPEG fills transparent areas with white. Choose PNG to keep transparency.",
+        "file-hint",
+      );
     let limit;
     if (type === "compress") {
       limit = field("Maximum KB (optional)", "number");
@@ -673,7 +689,10 @@ function imageTool(type) {
       limit.placeholder = "e.g. 200";
       node(
         "small",
-        "1 KB = 1,000 bytes. JPEG and WebP adjust quality up to your setting. PNG keeps its quality. Re-encoding may remove metadata. JPEG flattens transparency.",
+        "1 KB = 1,000 bytes. " +
+          (webp ? "JPEG and WebP adjust" : "JPEG adjusts") +
+          " quality up to your setting. PNG keeps its quality. Re-encoding may remove metadata." +
+          (webp ? " JPEG flattens transparency." : ""),
         "file-hint",
       );
     }
@@ -730,7 +749,7 @@ function imageTool(type) {
         Number(rotation?.value || 0),
       );
     }
-    function drawImage(target, size, preview) {
+    async function drawImage(target, size, preview) {
       const { w, h, W, H, angle } = size;
       const scale = preview ? Math.min(1, 1280 / Math.max(W, H)) : 1;
       target.width = Math.max(1, Math.round(size.width * scale));
@@ -738,26 +757,19 @@ function imageTool(type) {
       const ctx = target.getContext("2d");
       if (!ctx)
         throw Error("Image too large for this browser. Reduce the width.");
-      if (format.value === "JPEG") {
+      const settings = adjust?.map((control) => control.valueAsNumber);
+      const filtering = settings?.some((value) => value !== 100);
+      const fallback = filtering && !("filter" in ctx);
+      const matte = format.value === "JPEG";
+      if (matte && !fallback) {
         ctx.fillStyle = "white";
         ctx.fillRect(0, 0, target.width, target.height);
       }
       ctx.translate(target.width / 2, target.height / 2);
       ctx.scale(target.width / size.width, target.height / size.height);
       ctx.rotate((angle * Math.PI) / 180);
-      if (adjust && !("filter" in ctx))
-        throw Error(
-          "Photo filters require a newer browser. Try Chrome or Firefox.",
-        );
-      if (adjust)
-        ctx.filter =
-          "brightness(" +
-          adjust[0].value +
-          "%) contrast(" +
-          adjust[1].value +
-          "%) saturate(" +
-          adjust[2].value +
-          "%)";
+      if (filtering && !fallback)
+        ctx.filter = `brightness(${settings[0]}%) contrast(${settings[1]}%) saturate(${settings[2]}%)`;
       if (!preview) ctx.imageSmoothingQuality = "high";
       ctx.drawImage(
         bitmap,
@@ -770,6 +782,23 @@ function imageTool(type) {
         W,
         H,
       );
+      if (fallback) {
+        const revision = version;
+        const ready = await adjustPhoto(
+          ctx,
+          settings,
+          preview ? null : () => id === session && revision === version,
+        );
+        if (!ready) return;
+        // Filter translucent image pixels before compositing the white
+        // JPEG background. PNG keeps the original alpha channel.
+        if (matte) {
+          ctx.resetTransform();
+          ctx.globalCompositeOperation = "destination-over";
+          ctx.fillStyle = "white";
+          ctx.fillRect(0, 0, target.width, target.height);
+        }
+      }
       if (mark) {
         ctx.font = "bold " + Math.min(W, H) * 0.055 + "px sans-serif";
         ctx.fillStyle = "white";
@@ -779,12 +808,14 @@ function imageTool(type) {
         ctx.fillText(mark.value, W * 0.45, H * 0.44, W * 0.9);
       }
     }
-    function preview() {
+    async function preview() {
       pending = 0;
       if (!bitmap || id !== session) return;
+      const revision = version;
       try {
         const size = layout();
-        drawImage(canvas, size, true);
+        await drawImage(canvas, size, true);
+        if (id !== session || revision !== version) return;
         canvas.hidden = false;
         detail.textContent =
           bitmap.width +
@@ -796,6 +827,7 @@ function imageTool(type) {
           size.height +
           " px";
       } catch (e) {
+        if (id !== session || revision !== version) return;
         clearPreview();
         status(e.message, true);
       }
@@ -865,7 +897,8 @@ function imageTool(type) {
       status("Encoding image…");
       let blob, used;
       try {
-        drawImage(target, size, false);
+        await drawImage(target, size, false);
+        if (id !== session || revision !== version) return;
         const result = await encodeLimited(
           (factor) =>
             new Promise((resolve) => target.toBlob(resolve, mime, factor)),
@@ -989,9 +1022,11 @@ tool(
   "MunchCalc",
   "Study",
   "calculator",
-  "Graph functions, explore tables and calculate with a scientific keypad.",
-  () => mountCalculator(work),
-  "graphing calculator ti 84 ti-84 plus calculate84 trigonometry math algebra radians degrees",
+  "Graph equations, solve systems and run statistics on a scientific keypad.",
+  () => {
+    disposeWorkspace = mountCalculator(work, download);
+  },
+  "graphing calculator ti 84 ti-84 plus calculate84 ce trigonometry math algebra radians degrees lists matrices regression sequences scientific equations calculus distributions finance graphing calculator",
 );
 tool(
   "QR code maker",
@@ -1803,27 +1838,54 @@ registerMedia(kit, (preset, file) => {
 });
 registerPDFEditor(kit);
 // Additional tool registrations
+function availablePickers() {
+  return [...work.querySelectorAll('input[type="file"]:enabled')].filter(
+    (field) => !field.closest("[hidden], [inert], details:not([open])"),
+  );
+}
+function acceptsFiles(picker, files) {
+  const types = picker.accept
+    .toLowerCase()
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return (
+    !types.length ||
+    files.every((file) =>
+      types.some(
+        (x) =>
+          file.type === x ||
+          (x.endsWith("/*") && file.type.startsWith(x.slice(0, -1))) ||
+          (x.startsWith(".") && file.name.toLowerCase().endsWith(x)),
+      ),
+    )
+  );
+}
 function receiveFiles(event, transfer) {
-  const picker = work.querySelector('input[type="file"]:not([hidden])');
-  if (!picker || !transfer?.files?.length) return;
+  if (!transfer?.files?.length) return;
+  const pickers = availablePickers();
+  if (!pickers.length) return;
   event.preventDefault();
-  if (picker.disabled) return;
-  if (!picker.multiple && transfer.files.length > 1) {
+  // A tool can have separate source, signature and engine pack fields.
+  // Honor a targeted drop and route general drops by file type.
+  const direct = event.target?.closest?.('input[type="file"], label');
+  const target = direct?.control || direct;
+  const files = [...transfer.files];
+  const picker = pickers.includes(target)
+    ? target
+    : pickers.find((p) => acceptsFiles(p, files)) || pickers[0];
+  if (!picker.multiple && files.length > 1) {
     status("Choose one file at a time.", true);
     return;
   }
-  const types = picker.accept.split(",").filter(Boolean);
-  for (const file of transfer.files) {
-    const supported = types.some(
-      (x) =>
-        file.type === x ||
-        (x.endsWith("/*") && file.type.startsWith(x.slice(0, -1))) ||
-        (x.startsWith(".") && file.name.toLowerCase().endsWith(x)),
+  if (!acceptsFiles(picker, files)) {
+    status(
+      "Choose a supported file type (" +
+        picker.accept.split(",").join(", ") +
+        ").",
+      true,
     );
-    if (types.length && !supported) {
-      status("Choose a supported file type (" + types.join(", ") + ").", true);
-      return;
-    }
+    return;
   }
   try {
     picker.files = transfer.files;
@@ -1837,8 +1899,7 @@ function receiveFiles(event, transfer) {
 dlg.addEventListener("dragover", (event) => {
   if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
   event.preventDefault();
-  if (work.querySelector('input[type="file"]:not([hidden]):enabled'))
-    dlg.classList.add("dropping");
+  if (availablePickers().length) dlg.classList.add("dropping");
 });
 dlg.addEventListener("dragleave", (event) => {
   if (!dlg.contains(event.relatedTarget)) dlg.classList.remove("dropping");

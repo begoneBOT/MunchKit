@@ -10,6 +10,8 @@ If a download does not start, use **Save again** next to the close button. It sa
 
 ## Start with a file
 
+For tools with more than one file picker, drop each file on the field where it belongs. Image compressor and Image converter offer WebP only when the browser can encode it. Choose PNG to keep transparency. JPEG gives transparent areas a white background.
+
 Choose files at the top or drop them onto the homepage. Select a suggested tool to load the same files in their original order. Choose **Clear** to release the selection. Suggestions use short file headers and extensions. A file that looks like a PDF can still fail when opened. Text and CSV are suggested by extension.
 
 In **Image compressor**, enter a maximum in decimal KB for a strict upload limit. Leave it blank for one encoding pass. For JPEG and WebP the quality setting is a ceiling. The compressor tries up to seven quality levels and checks the blob size before download. It preserves the requested dimensions. If the target is impossible, set a smaller width or change format. PNG never uses lossy quality. Re-encoding can remove tags and JPEG cannot preserve transparency. Use MunchTag for credit edits.
@@ -107,9 +109,24 @@ Each set can hold 500 cards, 4,000 characters per side and 8 MiB of encoded pict
 
 ## MunchCalc
 
-In **Calculate**, enter `sin(π/2)` in radians or `sin(90)` in degrees. **2nd** exposes inverse trig, powers of ten, exponential and cube root. Use `^` for exponentiation, `!` for integer factorials and `%` for division by 100. **Ans** reuses the last result. Calculations run locally using a bounded arithmetic parser.
+Open the [handheld layout](https://begonebot.github.io/MunchKit/?layout=handheld#munchcalc) for a display above the keypad, or the [wide desktop layout](https://begonebot.github.io/MunchKit/#munchcalc) for more room beside it. Switch layouts below the display. Use **Mode** for angles, graph type, precision, complex results and textbook or plain notation.
 
-In **Y=**, enter `x^2-4` and `2x`. Choose **Graph** and trace at x = 2 for 0 and 4. Zoom and pan with the controls below the graph. **Table** uses the same expressions with editable starting value and step. A dash means the result is undefined or out of range. Graphs use sampled real values and can miss narrow features or discontinuities. This is an independent calculator with a subset of graphing-calculator functions.
+| Goal | Steps |
+| --- | --- |
+| Calculate | Type or click keys. **Enter** evaluates and closes unfinished trailing parentheses. Try `sin(π/2)` in radians or `sin(90)` in degrees. **↑** and **↓** recall recent entries. |
+| Use shortcuts | **2nd** selects a blue label and **Alpha** selects a green one. **2nd → Alpha** locks letters. Press **Alpha** to unlock. F1–F5 select the graph keys and F6/F7 select 2nd/Alpha. |
+| Enter fractions and calculus | **Alpha → Y=** opens fraction templates. **Alpha → Window** guides you through expressions such as `nDeriv(x²,x,3)` and `fnInt(x²,x,0,3)`. |
+| Plot and compare | Use **Y=** for up to 10 functions, 6 parametric pairs, 6 polar equations or 3 sequences. Try `x²−4` and `2x`. **Graph → Split** pairs the curve with the selected table row. **Alpha → Trace** inserts saved functions such as `Y1(3)`. |
+| Inspect a graph | Use **Window**, **Zoom** and **Trace**. **2nd → Trace** offers values, zeros, intersections, extrema, derivatives and integrals where defined. **2nd → Prgm** opens drawing tools. Save a graph as PNG or SVG and a table as CSV. |
+| Work with data | **Stat** opens statistics and regression. **2nd → Stat** edits six lists of up to 999 entries. **2nd → Y=** opens plots, **2nd → Vars** opens distributions, and **2nd → x⁻¹** opens matrices up to 20 × 20. |
+| Solve or program | **Alpha → Enter** finds isolated real roots between two bounds. **Apps** includes finance, units, polynomial roots through degree 8 and 2–6 simultaneous linear equations. **Prgm** runs a bounded set of BASIC-style commands. |
+| Keep work | Store a value with **5 → STO→ → Alpha → Math → Enter** for `5→A`. **2nd → + → Save memory** exports variables, lists, matrices, equations, window bounds and modes. Load the JSON through the same menu. Save history separately as CSV and programs as TXT. |
+
+MunchCalc keeps work in the current tab when you switch tools. Reloading clears it. Drawings, program source, calculation history and unfinished input are excluded from memory JSON. The offline app download excludes personal work.
+
+Calculations use floating-point arithmetic. Graphs and solvers sample functions and can miss narrow features or closely spaced roots. A dash indicates a result outside the supported domain. Programs stop after 5,000 steps. The calculator has its own parser, drawing code and file formats. It does not run TI firmware, native calculator applications or device program files, and it does not communicate with physical calculators.
+
+The key arrangement and shortcuts draw on Texas Instruments’ [keyboard map](https://education.ti.com/html/webhelp/EG_TI84PlusCEOLC/EN/Content/EG_GSGuide/M_Map/KB_Key_Map_PC.HTML) and [shortcut menu guide](https://education.ti.com/html/webhelp/eg_ti84plusce/en/content/eg_gsguide/m_keyboard_basics/kb_use_shortcut_menus.HTML). MunchCalc is an independent MunchKit tool.
 
 ## Word counter
 
@@ -149,7 +166,7 @@ npm test
 
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
-Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Browser tests use disposable offline contexts and synthetic files. They open every tool, test exported files, exercise two-tab recovery in an isolated local study library and check that offline copies omit private input. To install Playwright WebKit separately, use `npx playwright-core install webkit`.
+Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Browser tests use disposable offline contexts and synthetic files. They open every tool, check the calculator’s 50 keys at six desktop sizes in two layouts, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input. To install Playwright WebKit separately, use `npx playwright-core install webkit`.
 
 To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
 

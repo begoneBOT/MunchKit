@@ -1,0 +1,226 @@
+.calc-data {
+  min-width: 0;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--ink);
+}
+.calc-data :is(.cd-body, .cd-output) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.calc-data > .cd-bar {
+  margin-bottom: 10px;
+}
+.calc-data :is(.cd-bar, .cd-fields) {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.calc-data .cd-fields {
+  align-items: flex-end;
+}
+.calc-data .cd-fields label {
+  flex: 1 0 78px;
+}
+.calc-data .cd-fields .cd-wide {
+  flex: 2.1 0 152px;
+}
+#work .calc-data label {
+  font-size: 12px;
+  gap: 3px;
+  color: var(--hint);
+}
+.calc-data .cd-bar label {
+  display: flex !important;
+  white-space: nowrap;
+  flex: 0 0 98px;
+  align-items: center;
+  max-width: 100px;
+}
+#work .calc-data :is(input, select, textarea) {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 14px;
+}
+#work .calc-data select {
+  height: 34px;
+  padding-right: 4px;
+}
+#work .calc-data button {
+  padding: 6px 11px;
+  min-height: 34px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.calc-data :is(.cd-title, .cd-formula, .cd-current, .cd-number, .cd-readout) {
+  margin-right: auto;
+}
+.calc-data .cd-title {
+  font: 700 18px var(--head);
+}
+.calc-data .cd-current {
+  font-weight: 700;
+  color: var(--curve1);
+}
+.calc-data button.cd-action {
+  background: var(--ink);
+  color: var(--paper);
+}
+.calc-data button.cd-action:hover {
+  box-shadow: inset 0 0 0 2px var(--orange);
+}
+.calc-data .cd-note {
+  color: var(--hint);
+  font-size: 13px;
+}
+.calc-data .cd-note.cd-error {
+  color: var(--strong);
+  font-weight: 650;
+}
+.calc-data > :is(.cd-note, .cd-output):not(:empty) {
+  margin-top: 10px;
+}
+.calc-data .cd-grid {
+  overflow: auto;
+  max-height: 248px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overscroll-behavior: contain;
+}
+.calc-data .cd-grid table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+.calc-data .cd-grid :is(th, td) {
+  padding: 0;
+  border: 0;
+  text-align: right;
+  box-shadow: inset -1px -1px var(--line);
+}
+.calc-data .cd-grid th {
+  font-size: 12px;
+  background: var(--soft);
+  color: var(--hint);
+  text-align: center;
+  min-width: 30px;
+  padding: 4px;
+}
+.calc-data .cd-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--curve1);
+}
+.calc-data .cd-grid tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+#work .calc-data .cd-grid input {
+  min-width: 61px;
+  padding: 4px 6px;
+  min-height: 30px;
+  height: 30px;
+  margin: 0;
+  text-align: right;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  font-variant-numeric: tabular-nums;
+}
+#work .calc-data .cd-grid input:focus {
+  outline: 2px solid var(--curve1);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--curve1) 10%, transparent);
+}
+#work .calc-data .cd-grid input[aria-invalid="true"] {
+  background: var(--tint);
+}
+.calc-data .cd-grid.cd-matrix td {
+  font-weight: 600;
+  color: var(--curve0);
+  padding: 6px 10px;
+}
+.calc-data .cd-grid.cd-matrix td:last-child {
+  box-shadow: inset 0 -1px var(--line);
+}
+.calc-data .cd-paste summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--curve1);
+}
+.calc-data .cd-paste textarea {
+  margin-top: 6px;
+}
+.calc-data .cd-values {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#work .calc-data button.cd-result {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: flex-start;
+  text-align: left;
+  color: var(--hint);
+  font-size: 12px;
+}
+.calc-data .cd-result strong {
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.calc-data :is(.cd-formula, .cd-number) {
+  font: 700 18px/1.4 var(--head);
+  color: var(--curve0);
+  overflow-wrap: anywhere;
+}
+.calc-data .cd-number {
+  font-size: 28px;
+}
+.calc-data .cd-plot {
+  display: block;
+  width: 100%;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: crosshair;
+}
+.calc-data .cd-readout {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--curve0);
+}
+@container (max-width: 470px) {
+  .calc-data .cd-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #work .calc-data button {
+    padding: 5px 7px;
+  }
+  .calc-data .cd-fields label {
+    flex-basis: 65px;
+  }
+  #work .calc-data .cd-grid input {
+    min-width: 56px;
+  }
+}
+.calc-data .cd-plot.cd-density {
+  cursor: default;
+}
+.calc-data .cd-paste[open] > summary {
+  margin-bottom: 6px;
+}
+.calc-data .cd-paste .cd-note {
+  margin-top: 6px;
+}

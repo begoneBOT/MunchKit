@@ -1,5 +1,7 @@
 // npm run test:browser. Use ephemeral, offline browser contexts and synthetic
 // data only. No browser profiles, permissions, downloads or remote servers.
+import { checkCalculator } from "./browser-calc.mjs";
+import { checkDownloadRouting } from "./browser-downloads.mjs";
 import { checkStudyRecovery } from "./browser-study.mjs";
 import { chromium, webkit } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
@@ -157,6 +159,7 @@ for (const engine of [chromium, webkit]) {
       (await exportBytes("Download image")).readUInt32BE(0),
       0x89504e47,
     );
+    await checkDownloadRouting({ page, open, pick, click, exportBytes, jpg });
     await open("transform images", "Batch image converter");
     await pick([
       file("first.jpg", jpg, "image/jpeg"),
@@ -216,6 +219,11 @@ for (const engine of [chromium, webkit]) {
       Object.keys(unzipSync(await exportBytes("Download PNGs"))).length,
       2,
     );
+    await checkCalculator({ page, open, click, exportBytes });
+    console.log(
+      label,
+      "MunchCalc in both layouts at six desktop sizes, keypad, focus and real exports OK.",
+    );
     await open("Text encryption");
     const pass = "test-only-long-passphrase";
     const msg = "never-in-saved-html";
@@ -245,7 +253,13 @@ for (const engine of [chromium, webkit]) {
       await readDownload(page, () => $("#save-offline").click()),
       copy,
     );
-    for (const secret of [msg, pass, "Private-test.pdf", cipher])
+    for (const secret of [
+      msg,
+      pass,
+      "Private-test.pdf",
+      cipher,
+      "973245+349158",
+    ])
       assert.ok(!copy.includes(secret));
     assert.deepEqual(issues, []);
     console.log(

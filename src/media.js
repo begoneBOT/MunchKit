@@ -98,7 +98,7 @@ export function destinations(names, recordable = formats(), webp = true) {
   );
   return items;
 }
-function canEncodeWebP() {
+export function canEncodeWebP() {
   try {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;

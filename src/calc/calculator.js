@@ -1,268 +1,691 @@
 import { el, row } from "../study/dom.js";
-import { compile, formatNumber as fmt } from "./math.js";
-import { drawGraph, drawTable } from "./graph.js";
+import { mountHome } from "./home.js";
+import { mountPlot } from "./graph.js";
+import { mountData } from "./data.js";
+import { mountApps } from "./apps.js";
+import { newSession } from "./session.js";
+import { mountMenu, menuModes } from "./menus.js";
+import {
+  setDegrees,
+  graphTypes,
+  graphNames,
+  buildSeries,
+  mountEquations,
+} from "./equations.js";
+import {
+  keypad,
+  arrows,
+  fkeys,
+  scientific,
+  secondaryRoutes,
+  alphaRoutes,
+} from "./keypad.js";
+import {
+  editable,
+  editorFocus,
+  editField,
+  moveCaret,
+  textField,
+} from "./editor.js";
+import { valid } from "./numbers.js";
 
-export function mountCalculator(host) {
+const plotModes = [
+  "Graph",
+  "Split",
+  "Window",
+  "Zoom",
+  "Trace",
+  "Table",
+  "Calc",
+  "TblSet",
+  "Format",
+  "Draw",
+];
+const dataModes = ["Stat", "Matrix", "StatPlot", "List", "Distr", "Tests"];
+const appModes = ["Apps", "Prgm", "Finance", "Polynomial", "Systems", "Units"];
+const mainModes = ["Y=", ...plotModes, ...dataModes, ...appModes];
+const names = {
+  Calculate: "Calculate",
+  "Y=": "Equations",
+  Calc: "Graph calculations",
+  TblSet: "Table setup",
+  Prgm: "Programs",
+  StatPlot: "Stat plots",
+  Stat: "Statistics",
+  Distr: "Distributions",
+  Recall: "Recall value",
+  Vars: "Variables",
+  ListMath: "List math",
+  Test: "Logic tests",
+  Help: "Key guide",
+  Link: "Transfer memory",
+  Solver: "Equation solver",
+  Functions: "Function templates",
+  Template: "Fill the template",
+  YVars: "Y variables",
+  Special: "Shortcuts",
+  Split: "Graph and table",
+};
+const direction = (key) => Object.hasOwn(arrows, key);
+// Keep a tab-local scratchpad across tool switches. Never serialize it into
+// the downloadable offline page or share a calculation in the route.
+let memory, handheld;
+export function mountCalculator(host, download) {
+  let s = (memory ??= newSession());
   const root = el(host, "section", "", "calc");
-  let example = true;
-  let ans = 0,
-    degrees = false,
-    mode = "Calculate",
-    second = false,
+  const body = el(root, "div", "", "calc-body");
+  const screen = el(body, "section", "", "calc-screen");
+  const tabs = row(screen, "calc-bar");
+  let page = "Calculate",
+    mode = page,
+    panel = {},
+    overlay,
     active,
-    answered = false;
-  const view = { cx: 0, cy: 0, radius: 10, start: -4, step: 1 };
-  function button(parent, label, fn, style = "") {
-    const key = el(parent, "button", label, style);
-    key.type = "button";
-    key.onclick = fn;
-    return key;
+    selectedByPad,
+    resume,
+    shift = "",
+    overwrite = false,
+    disposed = false;
+  handheld ??=
+    new URLSearchParams(location.search).get("layout") === "handheld";
+  const ctxState = () => ({
+    state: s,
+    page,
+    button,
+    open,
+    back,
+    download,
+    focus: editorFocus,
+    mode,
+    calculate(expression) {
+      if (expression.length > 256)
+        throw Error("Use an expression of up to 256 characters.");
+      if (overlay) back();
+      if (page !== "Calculate") open("Calculate");
+      panel.calculate(expression);
+    },
+    insert,
+    setCurve,
+    setAnswer,
+    replace,
+    message,
+    convert,
+    update,
+    degrees: s.degrees,
+    ans: s.ans,
+    variables: s.variables,
+  });
+  function guard(fn) {
+    return (...args) => {
+      try {
+        const result = fn(...args);
+        if (result?.catch) result.catch((e) => message(e.message, true));
+        return result;
+      } catch (e) {
+        message(e.message, true);
+      }
+    };
   }
-  const bar = row(root);
-  const modes = ["Calculate", "Y=", "Graph", "Table"];
-  const tabs = modes.map((name) => button(bar, name, () => open(name)));
+  function button(parent, label, fn, cls = "") {
+    const btn = el(parent, "button", label, cls);
+    btn.type = "button";
+    btn.onclick = guard(fn);
+    return btn;
+  }
+  const home = button(tabs, "Calculate", () => open("Calculate"));
+  const eq = button(tabs, "Equations", () => open("Y="));
+  const graph = button(tabs, "Plot", () => open("Graph"));
+  const table = button(tabs, "Table", () => open("Table"));
   const angle = button(
-    bar,
+    tabs,
     "RAD",
     () => {
-      degrees = !degrees;
-      angle.textContent = degrees ? "DEG" : "RAD";
-      if (mode === "Calculate") {
-        answered = false;
-        result.textContent = "";
+      setDegrees(s, !s.degrees);
+      if (
+        plotModes.includes(page) ||
+        page === "Y=" ||
+        appModes.includes(page) ||
+        mode === "Mode"
+      )
+        open(mode);
+      else {
+        panel.refresh?.();
+        update();
+        if (mode === "Calculate") editorFocus(panel.entry);
       }
-      render();
+      message("Angles in " + (s.degrees ? "degrees." : "radians."));
     },
-    "angle",
+    "calc-angle",
   );
   angle.title = "Switch between radians and degrees";
-  const body = el(root, "div", "", "calc-body");
-  const screen = el(body, "div", "", "calc-screen");
-  const basic = el(screen, "div");
-  const problem = entry(basic, "Expression", "e.g. 12 × sin(π / 6)");
-  const result = el(basic, "output", "", "calc-answer");
-  const history = el(basic, "div", "", "calc-history");
-  const plots = el(screen, "div", "", "calc-plots");
-  const curves = ["x^2 - 4", "", ""].map((text, i) => {
-    const name = "Y" + (i + 1);
-    const input = entry(
-      plots,
-      name,
-      i === 1 ? "e.g. 2x + 1" : "Enter a function of x",
-    );
-    input.value = text;
-    const ink = "var(--curve" + i + ")";
-    input.parentElement.style.color = ink;
-    return { input, name, ink };
+  const help = button(
+    tabs,
+    "?",
+    () => (mode === "Help" ? back() : open("Help")),
+    "calc-help",
+  );
+  help.setAttribute("aria-label", "Key guide");
+  const info = row(screen, "calc-lcd");
+  const backKey = button(info, "‹ Back", back);
+  const name = el(info, "strong");
+  const status = el(info, "span", "", "calc-shift");
+  const settings = button(info, "", () => open("Mode"), "calc-modes");
+  settings.title = "Change calculator mode";
+  const displayArea = el(screen, "div", "", "calc-display");
+  const face = el(displayArea, "section", "", "calc-face");
+  const layer = el(displayArea, "section", "", "calc-face calc-menu");
+  face.tabIndex = layer.tabIndex = -1;
+  const notice = el(screen, "div", "", "calc-message");
+  notice.setAttribute("role", "status");
+  const foot = row(screen, "calc-bottom");
+  const tip = el(foot, "span");
+  const layout = button(foot, "Handheld", () => {
+    handheld = !handheld;
+    showLayout();
   });
-  const message = el(screen, "p", "", "calc-message");
-  message.setAttribute("role", "status");
-  const chart = el(screen, "div", "", "calc-chart");
-  const pad = el(body, "div", "", "calc-pad");
-  function entry(parent, label, placeholder) {
-    const input = el(el(parent, "label", label), "input");
-    input.type = "text";
-    input.maxLength = 256;
-    input.autocomplete = "off";
-    input.spellcheck = false;
-    input.placeholder = placeholder;
-    input.onfocus = () => {
-      active = input;
-    };
-    input.oninput = () => {
-      if (input === curves[0].input) example = false;
-      answered = false;
-      result.textContent = "";
-      render();
-    };
-    input.onkeydown = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        run();
+  function showLayout() {
+    root.classList.toggle("calc-handheld", handheld);
+    layout.textContent = handheld ? "Wide layout" : "Handheld";
+    layout.setAttribute("aria-pressed", String(handheld));
+    const dialog = host.closest("dialog");
+    if (dialog) dialog.scrollTop = 0;
+  }
+  showLayout();
+  layout.title = "Switch between wide and vertically stacked layouts";
+  const pad = keypad(body, button, dispatch);
+  const currentFace = () => (overlay ? layer : face);
+  root.addEventListener("focusin", (e) => {
+    selectedByPad = null;
+    if (editable(e.target)) active = e.target;
+  });
+  function message(text = "", error = false) {
+    notice.textContent = text;
+    notice.classList.toggle("calc-error", error);
+  }
+  function setAnswer(value) {
+    if (!valid(value)) throw Error("Choose a finite result.");
+    s.ans = value;
+    s.input = "Ans";
+    s.result = { value, degrees: s.degrees };
+    if (page === "Calculate" && panel.entry) {
+      panel.entry.value = "Ans";
+      panel.accept(value);
+    }
+    update();
+  }
+  function setCurve(expression, index = 0) {
+    if (
+      typeof expression !== "string" ||
+      expression.length > 256 ||
+      !s.graphs.Func.entries[index]
+    )
+      throw Error("Use a formula with up to 256 characters.");
+    s.type = "Func";
+    s.graphs.Func.entries[index] = { a: expression, b: "", on: true };
+    s.graphs.Func.example = false;
+  }
+  function update() {
+    const off = page === "Off";
+    root.dataset.mode = mode;
+    angle.textContent = s.degrees ? "DEG" : "RAD";
+    angle.setAttribute("aria-pressed", String(s.degrees));
+    for (const [item, route] of [
+      [home, "Calculate"],
+      [eq, "Y="],
+      [graph, "Graph"],
+      [table, "Table"],
+      [help, "Help"],
+    ])
+      item.setAttribute("aria-pressed", String(mode === route));
+    name.textContent = mode === "Calculate" ? "Home" : names[mode] || mode;
+    backKey.hidden = mode === "Calculate" || off;
+    settings.textContent = [
+      graphNames[s.type],
+      s.places === -1 ? s.style : "Fix " + s.places,
+      s.complex,
+    ].join(" · ");
+    settings.hidden = off;
+    status.textContent = [
+      shift === "Locked" ? "Alpha lock" : shift,
+      overwrite ? "OVR" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    tip.textContent = off
+      ? "Press ON to resume."
+      : shift === "2nd"
+        ? "Blue functions are active. Press 2nd to cancel."
+        : shift === "Locked"
+          ? "Alpha lock is on. Press Alpha to release."
+          : shift === "Alpha"
+            ? "Select a green letter."
+            : "2nd for blue labels · Alpha for green";
+    pad.update(shift, mode);
+  }
+  function replace(next) {
+    s = memory = next;
+    active = resume = null;
+    overwrite = false;
+    open("Calculate");
+  }
+  function back() {
+    if (!overlay) {
+      open("Calculate");
+      return;
+    }
+    const hadSettings =
+      mode === "Mode" &&
+      overlay.settings !== [s.type, s.degrees, s.complex].join();
+    overlay.dispose?.();
+    overlay = null;
+    layer.replaceChildren();
+    layer.hidden = true;
+    face.hidden = false;
+    mode = page;
+    shift = "";
+    message();
+    if (
+      hadSettings &&
+      (page === "Y=" || plotModes.includes(page) || appModes.includes(page))
+    ) {
+      open(page);
+      return;
+    }
+    active = resume?.box;
+    if (
+      active &&
+      face.contains(active) &&
+      editable(active) &&
+      !active.closest("[hidden],[inert],details:not([open])")
+    ) {
+      editorFocus(active);
+      if (active.value === resume.value)
+        active.setSelectionRange(resume.a, resume.b);
+      else active.setSelectionRange(active.value.length, active.value.length);
+    } else editorFocus(face);
+    resume = null;
+    panel.refresh?.();
+    update();
+  }
+  function open(next) {
+    if (disposed) return;
+    message();
+    shift = "";
+    if (menuModes.includes(next)) {
+      if (!overlay)
+        resume =
+          active && editable(active)
+            ? {
+                box: active,
+                a: active.selectionStart,
+                b: active.selectionEnd,
+                value: active.value,
+              }
+            : null;
+      overlay?.dispose?.();
+      mode = next;
+      overlay = {};
+      active = null;
+      layer.replaceChildren();
+      face.hidden = true;
+      layer.hidden = false;
+      layer.scrollTop = 0;
+      editorFocus(layer);
+      overlay = mountMenu(layer, ctxState()) || {};
+      overlay.settings = [s.type, s.degrees, s.complex].join();
+      update();
+      return;
+    }
+    overlay?.dispose?.();
+    overlay = null;
+    panel.dispose?.();
+    panel = {};
+    resume = active = null;
+    layer.replaceChildren();
+    layer.hidden = true;
+    face.hidden = false;
+    face.replaceChildren();
+    face.scrollTop = face.scrollLeft = 0;
+    page = mode = next;
+    editorFocus(face);
+    const ctx = ctxState();
+    try {
+      if (mode === "Calculate") panel = mountHome(face, ctx);
+      else if (mode === "Y=") panel = mountEquations(face, ctx);
+      else if (plotModes.includes(mode)) {
+        const view = s.graphs[s.type].view,
+          series = buildSeries(s);
+        if (
+          !series.length &&
+          !view.points?.length &&
+          !["Window", "Format", "Draw", "Zoom"].includes(mode)
+        )
+          throw Error("Enter a function in Y= and enable its colored label.");
+        panel = mountPlot(el(face, "div", "", "calc-chart"), {
+          ...ctx,
+          view,
+          series,
+        });
+      } else if (dataModes.includes(mode)) panel = mountData(face, ctx);
+      else if (appModes.includes(mode)) panel = mountApps(face, ctx);
+      else if (mode === "Off") {
+        const off = el(face, "div", "", "calc-power");
+        el(off, "b", "Calculator paused");
+        button(off, "Turn on", () => open("Calculate"), "calc-action");
       }
-    };
-    return input;
+    } catch (e) {
+      face.replaceChildren();
+      el(face, "p", e.message);
+      button(face, "Edit equations", () => open("Y="), "calc-action");
+      message("Check the graph inputs.", true);
+    }
+    update();
   }
-  function open(name) {
-    mode = name;
-    tabs.forEach((tab, i) =>
-      tab.setAttribute("aria-pressed", String(name === modes[i])),
+  function convert(style) {
+    if (overlay) back();
+    if (page !== "Calculate") open("Calculate");
+    panel.convert(style);
+  }
+  function target() {
+    const area = currentFace();
+    if (
+      area.contains(active) &&
+      editable(active) &&
+      !active.closest("[hidden],[inert],details:not([open])")
+    )
+      return active;
+    return [...area.querySelectorAll(textField)].find(
+      (b) => !b.closest("[hidden],[inert],details:not([open])"),
     );
-    basic.hidden = name !== "Calculate";
-    plots.hidden = !basic.hidden;
-    if (!basic.hidden) active = problem;
-    else if (active === problem || !active) active = curves[0].input;
-    active.focus({ preventScroll: true });
-    if (active === curves[0].input && example) active.select();
-    render();
   }
-  function render() {
-    message.textContent = "";
-    chart.replaceChildren();
-    if (mode === "Calculate") return;
-    if (mode === "Y=") {
-      el(
-        chart,
-        "p",
-        "Enter up to three functions. Choose Graph to trace them or Table to compare values.",
+  function insert(text) {
+    if (overlay) back();
+    if (!target() || (plotModes.includes(page) && !active)) open("Calculate");
+    type(text);
+  }
+  function type(text, original = text) {
+    let box = target();
+    if (!box) {
+      if (overlay) {
+        message("Select an option, or press Clear to go back.");
+        return;
+      }
+      open("Calculate");
+      box = panel.entry;
+    }
+    if (!overlay && box === panel.entry) panel.prepare(original);
+    if (active !== box) editorFocus(box, true);
+    editField(box, text, overwrite);
+  }
+  function navigate(key) {
+    const area = currentFace(),
+      dir = key === "Up" || key === "Left" ? -1 : 1;
+    const items = [
+      ...area.querySelectorAll(
+        "button:not(:disabled),select:not(:disabled)," + textField,
+      ),
+    ].filter(
+      (box) =>
+        !box.closest("[hidden],[inert],details:not([open])") && !box.hidden,
+    );
+    const focus = document.activeElement,
+      at = items.indexOf(focus);
+    if (!items.length) {
+      message("No other fields here.");
+      return;
+    }
+    let next = at + dir;
+    const fields = items.filter(editable);
+    if (fields.includes(focus) && fields.length > 1) {
+      const destination =
+        fields[(fields.indexOf(focus) + dir + fields.length) % fields.length];
+      editorFocus(destination, true);
+      return;
+    }
+    if (at < 0) next = dir === 1 ? 0 : items.length - 1;
+    const item = items[(next + items.length) % items.length];
+    editorFocus(item, true);
+    selectedByPad = item;
+  }
+  function dispatch(primary) {
+    message();
+    if (page === "Off") {
+      if (primary === "ON" || primary === "Enter") open("Calculate");
+      else message("Press ON to resume.");
+      return;
+    }
+    if (primary === "2nd") {
+      shift = shift === "2nd" ? "" : "2nd";
+      update();
+      return;
+    }
+    if (primary === "Alpha") {
+      shift =
+        shift === "2nd"
+          ? "Locked"
+          : shift === "Alpha" || shift === "Locked"
+            ? ""
+            : "Alpha";
+      update();
+      return;
+    }
+    const meta = pad.keys.get(primary);
+    const modifier = shift;
+    const second = modifier === "2nd" && meta?.second;
+    const alpha =
+      (modifier === "Alpha" ||
+        (modifier === "Locked" && primary !== "Enter")) &&
+      meta?.alpha;
+    if (modifier && modifier !== "Locked") {
+      shift = "";
+      update();
+    }
+    if (second && Object.hasOwn(secondaryRoutes, second)) {
+      open(secondaryRoutes[second]);
+      return;
+    }
+    if (alpha && Object.hasOwn(alphaRoutes, alpha)) {
+      open(alphaRoutes[alpha]);
+      return;
+    }
+    if (alpha) {
+      type(scientific[alpha] ?? alpha);
+      return;
+    }
+    const key = second || primary;
+    if (mainModes.includes(key) || menuModes.includes(key)) {
+      open(key);
+      return;
+    }
+    if (key === "ON") {
+      open("Calculate");
+      return;
+    }
+    if (key === "Ins") {
+      overwrite = !overwrite;
+      update();
+      message(
+        overwrite ? "Overwrite replaces the next character." : "Insert mode.",
       );
       return;
     }
-    try {
-      const series = curves
-        .filter((c) => c.input.value.trim())
-        .map(({ input, name, ink }) => {
-          const text = input.value.trim();
-          try {
-            return { text, name, ink, fn: compile(text, { ans, degrees }) };
-          } catch (err) {
-            throw Error(name + " · " + err.message);
-          }
-        });
-      if (!series.length) throw Error("Enter at least one function of x.");
-      (mode === "Graph" ? drawGraph : drawTable)(chart, series, view, button);
-    } catch (err) {
-      message.textContent = err.message;
-    }
-  }
-  function run() {
-    if (mode !== "Calculate") {
-      open(mode === "Table" ? "Table" : "Graph");
+    if (key === "Entry") {
+      if (overlay || mode !== "Calculate") open("Calculate");
+      panel.press("Entry");
       return;
     }
-    message.textContent = "";
-    result.textContent = "";
-    try {
-      const formula = problem.value;
-      const value = compile(formula, { ans, degrees, variable: false })();
-      if (!Number.isFinite(value))
-        throw Error("Undefined or outside the supported real-number range.");
-      ans = value;
-      answered = true;
-      result.textContent = fmt(ans);
-      const past = button(history, formula + " = " + fmt(value), () => {
-        problem.value = formula;
-        problem.focus();
-        problem.select();
-        answered = false;
-        result.textContent = "";
-        render();
-      });
-      history.prepend(past);
-      if (history.children.length > 5) history.lastChild.remove();
-    } catch (err) {
-      message.textContent = err.message;
+    const api = overlay || panel;
+    const box = target(),
+      inText = box && box === document.activeElement;
+    if (key === "Enter" && inText && box.matches("textarea")) {
+      type("\n");
+      return;
     }
-  }
-  const functions = [
-    ["sin", "asin"],
-    ["cos", "acos"],
-    ["tan", "atan"],
-    ["log", "10^"],
-    ["ln", "exp"],
-    ["√", "cbrt"],
-  ];
-  const shifted = [];
-  function shift() {
-    second = !second;
-    modifier.setAttribute("aria-pressed", String(second));
-    shifted.forEach((key, i) => (key.textContent = functions[i][+second]));
-  }
-  function press(label) {
-    if (label === "Enter") {
-      run();
+    if (direction(key)) {
+      if (
+        (key === "Left" || key === "Right") &&
+        inText &&
+        !box.closest(".cd-grid") &&
+        !box.dataset.plotNumber
+      ) {
+        moveCaret(box, key);
+        return;
+      }
+      const previous = document.activeElement;
+      if (api.press?.(key)) {
+        if (previous === document.activeElement && previous?.matches("button"))
+          editorFocus(currentFace());
+        return;
+      }
+      if ((key === "Left" || key === "Right") && inText) moveCaret(box, key);
+      else navigate(key);
+      return;
+    }
+    if (key === "Clear") {
+      if (api.press?.(key)) return;
+      if (
+        inText ||
+        (!overlay && (page === "Calculate" || page === "Y=") && box)
+      )
+        type("Clear");
+      else back();
+      return;
+    }
+    if (key === "DEL" && !box) {
+      back();
       return;
     }
     if (
-      (label === "x" || label === "x²") &&
-      mode === "Calculate" &&
-      !problem.value
+      key === "Enter" &&
+      selectedByPad === document.activeElement &&
+      currentFace().contains(document.activeElement) &&
+      document.activeElement?.matches("button")
     ) {
-      open("Y=");
-      if (label === "x²") label = "x^2";
+      document.activeElement.click();
+      return;
     }
-    const box = active;
-    if (answered && box === problem && label !== "DEL") {
-      box.value = ["+", "−", "×", "÷", "^", "x²", "!", "%"].includes(label)
-        ? "ans"
-        : "";
+    if ((key === "Enter" || /^\d$/.test(key)) && api.press?.(key)) return;
+    if (key === "Enter") {
+      if (overlay) back();
+      else if (box?.matches("textarea")) type("\n");
+      else navigate("Down");
+      return;
     }
-    let a = box.selectionStart,
-      b = box.selectionEnd;
-    let text = label;
-    if (label === "Clear") {
-      a = 0;
-      b = box.value.length;
-      text = "";
+    if (key === "X,T,θ,n") {
+      type(mode === "Y=" ? graphTypes[s.type] : "x");
+      return;
     }
-    if (label === "DEL") {
-      if (a === b) a = Math.max(0, a - 1);
-      text = "";
+    if (["u", "v", "w"].includes(key) && mode === "Y=" && s.type === "Seq") {
+      type(key + "(n−1)");
+      return;
     }
-    if (label === "(−)") text = "-";
-    if (label === "Ans") text = "ans";
-    if (label === "x²")
-      text =
-        box.selectionEnd - box.selectionStart === box.value.length &&
-        box !== problem
-          ? "x^2"
-          : "²";
-    if (box.value.length - (b - a) + text.length > 256) return;
-    box.setRangeText(text, a, b, "end");
-    box.focus({ preventScroll: true });
-    box.oninput();
-  }
-  const modifier = button(pad, "2nd", shift, "alt");
-  modifier.setAttribute("aria-pressed", "false");
-  function key(label, cls) {
-    button(pad, label, () => press(label), cls);
-  }
-  for (const k of ["x", "π", "DEL", "Clear"]) key(k, "alt");
-  for (const [i, pair] of functions.entries()) {
-    const key = button(
-      pad,
-      pair[0],
-      () => {
-        press(pair[+second] + "(");
-        if (second) shift();
-      },
-      "fn",
+    if (key === "i" && s.complex === "Real") {
+      s.complex = "a+bi";
+      update();
+    }
+    if (overlay && !box) {
+      if (mode === "Vars" || mode === "Recall") {
+        back();
+      } else {
+        message("Choose a menu item, or press Clear to return.");
+        return;
+      }
+    }
+    type(
+      scientific[key] ?? key,
+      key === "(−)" ? key : (scientific[key] ?? key),
     );
-    shifted.push(key);
   }
-  for (const k of [
-    "x²",
-    "^",
-    "(",
-    ")",
-    "7",
-    "8",
-    "9",
-    "÷",
-    "abs(",
-    "4",
-    "5",
-    "6",
-    "×",
-    "!",
-    "1",
-    "2",
-    "3",
-    "−",
-    "%",
-    "0",
-    ".",
-    "(−)",
-    "+",
-    "Ans",
-  ])
-    key(k, /^[0-9.]$/.test(k) ? "num" : "fn");
-  key("Enter", "enter");
-  el(
-    body,
-    "p",
-    "Type or use the keypad. Press 2nd for inverse functions. Use ^ for powers and % for division by 100.",
-    "calc-tips",
-  );
-  open(mode);
+  const hardware = guard((e) => {
+    if (
+      disposed ||
+      e.defaultPrevented ||
+      e.isComposing ||
+      e.altKey ||
+      e.metaKey ||
+      e.ctrlKey
+    )
+      return;
+    if (
+      !root.contains(e.target) &&
+      e.target !== document.body &&
+      e.target !== host.closest("dialog")
+    )
+      return;
+    let key = e.key;
+    if (key === "Escape") {
+      if (shift || mode !== "Calculate") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (shift) {
+          shift = "";
+          update();
+        } else back();
+      }
+      return;
+    }
+    if (/^F[1-7]$/.test(key)) {
+      e.preventDefault();
+      dispatch(fkeys[+key.slice(1) - 1]);
+      return;
+    }
+    if (e.target?.matches?.("select, input[type=file], input[type=checkbox]"))
+      return;
+    if (e.target?.matches?.("button") && (key === "Enter" || key === " "))
+      return;
+    const typing = editable(e.target);
+    if (typing && e.target.tagName === "TEXTAREA") return;
+    if (
+      key === "Enter" ||
+      (key === "=" && page === "Calculate" && !overlay && !e.shiftKey)
+    ) {
+      e.preventDefault();
+      dispatch("Enter");
+      return;
+    }
+    if (key.startsWith("Arrow") && !e.shiftKey) {
+      if (typing && ["ArrowLeft", "ArrowRight"].includes(key)) return;
+      e.preventDefault();
+      dispatch(key.slice(5));
+      return;
+    }
+    if (key === "Delete" || key === "Backspace") {
+      if (!typing) {
+        e.preventDefault();
+        dispatch(key === "Delete" ? "DEL" : key);
+      }
+      return;
+    }
+    if (key.length !== 1) return;
+    const op = { "*": "×", "/": "÷", "-": "−" }[key] || key;
+    if (shift && pad.keys.has(op)) {
+      e.preventDefault();
+      dispatch(op);
+      return;
+    }
+    if (typing) {
+      if (!overlay && e.target === panel.entry) panel.prepare(key);
+      return;
+    }
+    if ((overlay && /^[1-9]$/.test(key)) || /^[\d.,+\-*/^()]$/.test(key)) {
+      e.preventDefault();
+      dispatch(op);
+    } else if (/^[a-z!%=<>πτθ]$/i.test(key) && !overlay) {
+      e.preventDefault();
+      type(key);
+    }
+  });
+  document.addEventListener("keydown", hardware);
+  open("Calculate");
+  queueMicrotask(() => {
+    if (!disposed && mode === "Calculate" && panel.entry)
+      editorFocus(panel.entry);
+  });
+  return () => {
+    disposed = true;
+    document.removeEventListener("keydown", hardware);
+    overlay?.dispose?.();
+    panel.dispose?.();
+    root.remove();
+  };
 }

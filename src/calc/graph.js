@@ -1,117 +1,319 @@
-import { formatNumber as fmt, plotPath } from "./math.js";
+import { formatNumber as fmt } from "./math.js";
 import { el, row } from "../study/dom.js";
+import {
+  width,
+  height,
+  frame,
+  legacyFrame,
+  updateFrame,
+  project,
+  preset,
+  transform,
+  at,
+  domain,
+  variableName,
+  steppedValue,
+} from "./plot-geometry.js";
+import { svgNode, draw, savePlot } from "./plot-svg.js";
+import {
+  numberBox,
+  pick,
+  value,
+  table,
+  note,
+  checked,
+  setMathContext,
+} from "./plot-controls.js";
+import { drawing, paintMarks } from "./plot-draw.js";
+import { point } from "./plot-numeric.js";
+import { splitTable, splitNumber } from "./plot-split.js";
+import { calculation } from "./plot-calc.js";
 
-function svgNode(parent, tag, attrs, value) {
-  const item = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) item.setAttribute(k, v);
-  if (value !== undefined) item.textContent = value;
-  parent.append(item);
-  return item;
-}
-function niceStep(radius) {
-  const base = 10 ** Math.floor(Math.log10(radius / 4));
-  return [1, 2, 5, 10].find((n) => n * base >= radius / 5) * base;
-}
-export function drawGraph(host, series, view, button) {
-  const svg = svgNode(host, "svg", {
-    viewBox: "0 0 720 420",
+export function mountPlot(host, options) {
+  const {
+    view,
+    series,
+    button,
+    mode = "Graph",
+    download,
+    open,
+    degrees = false,
+  } = options;
+  const root = el(host, "section", "", "calc-plot");
+  root.dataset.plotMode = mode;
+  setMathContext(root, options);
+  const urls = new Set();
+  function dispose() {
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls.clear();
+    root.remove();
+  }
+  if (mode === "Table" || mode === "TblSet") {
+    const api = table(root, options);
+    return {
+      dispose,
+      press: (label) =>
+        label === "Clear" &&
+        root.contains(document.activeElement) &&
+        document.activeElement.matches("input")
+          ? false
+          : api.press(label),
+    };
+  }
+  const points = (Array.isArray(view.points) ? view.points : [])
+    .slice(0, 5000)
+    .map((p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : p))
+    .filter((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+  const parametric = !!series[0]?.param;
+  const symbol = variableName(series[0]),
+    sequence = symbol === "n";
+  if (series.some((s) => variableName(s) !== symbol))
+    throw Error("Choose a single graph type.");
+  const traceKey = symbol === "x" ? "traceX" : "traceT";
+  view.bounds ??= legacyFrame(view);
+  view.plotFormat ??= {
+    grid: "Lines",
+    style: "Line",
+    axes: true,
+    numbers: true,
+  };
+  const selected = () =>
+    Math.max(
+      0,
+      series.findIndex((s) => s.name === view.plotFunction),
+    );
+  const current = () => series[selected()];
+  const range = () =>
+    current()
+      ? domain(current(), view.bounds)
+      : [view.bounds.xmin, view.bounds.xmax, view.bounds.traceStep];
+  const middle = () => {
+    const [a, b] = range();
+    if (sequence) {
+      const center = Math.round((view.bounds.xmin + view.bounds.xmax) / 2);
+      return Math.max(a, Math.min(center, b));
+    }
+    return parametric ? a : (a + b) / 2;
+  };
+  const clamp = (t) => {
+    if (parametric) {
+      const [lo, hi] = range();
+      return Math.max(lo, Math.min(hi, t));
+    }
+    if (sequence) {
+      const [lo, hi] = current().range ?? [];
+      if (Number.isFinite(lo)) t = Math.max(lo, t);
+      if (Number.isFinite(hi)) t = Math.min(hi, t);
+      return Math.round(t);
+    }
+    return t;
+  };
+  const location = () =>
+    Number.isFinite(view[traceKey]) ? clamp(view[traceKey]) : middle();
+  const panel = el(root, "div", "", "plot-panel");
+  const report = note(root);
+  const run = (fn) => checked(report, fn);
+  const paired = mode === "Split" && series.length > 0;
+  const surface = paired ? el(root, "div", "", "plot-pair") : root;
+  const svg = svgNode(surface, "svg", {
+    viewBox: "0 0 " + width + " " + height,
     role: "img",
+    tabindex: 0,
     "aria-label":
-      "Graph of " + series.map((s) => s.name + " = " + s.text).join(", "),
+      "Graph of " +
+      (series.map((s) => s.name + " = " + s.text).join(", ") || "data points"),
   });
-  const readout = el(host, "output", "", "calc-trace");
-  const controls = row(host);
-  const trace = el(el(controls, "label", "Trace x"), "input");
-  trace.type = "number";
-  trace.step = "any";
-  trace.setAttribute("aria-label", "Trace x");
-  const marker = svgNode(svg, "g", {});
-  function sample(x) {
-    marker.replaceChildren();
-    readout.textContent = "";
-    if (!Number.isFinite(x)) return;
-    const px = 360 + ((x - view.cx) * 360) / view.radius;
-    if (px >= 0 && px <= 720)
-      svgNode(marker, "line", {
-        x1: px,
-        x2: px,
+  const readout = el(root, "output", "", "calc-trace");
+  const controls = row(root, "plot-navigation");
+  const traceField = numberBox(controls, "Trace " + symbol, location());
+  const saves = row(root, "plot-actions");
+  const hint = el(saves, "small", "", "plot-hint");
+  let layers,
+    calc,
+    drawTools,
+    pair,
+    apply,
+    fields,
+    zooming = false,
+    anchor,
+    rectangle,
+    locked = false;
+  function clear() {
+    layers.shade.replaceChildren();
+    layers.extras.replaceChildren();
+  }
+  function choose(index) {
+    if (!series.length) return;
+    view.plotFunction = series[index].name;
+    if (calc) calc.select(index);
+    trace(location());
+  }
+  function sample(t) {
+    layers.cursor.replaceChildren();
+    if (!Number.isFinite(t)) return;
+    view[traceKey] = t;
+    pair?.sync();
+    const p = project(view.bounds),
+      active = selected();
+    const vertical = parametric ? p.x(at(current(), t).x) : p.x(t);
+    if (vertical >= 0 && vertical <= width)
+      svgNode(layers.cursor, "line", {
+        x1: vertical,
+        x2: vertical,
         y1: 0,
-        y2: 420,
-        stroke: "currentColor",
-        "stroke-dasharray": "5 6",
+        y2: height,
+        stroke: "var(--hint)",
+        "stroke-width": 1.4,
+        "stroke-dasharray": "5 5",
       });
-    el(readout, "b", "x = " + fmt(x));
-    for (const { fn, name, ink } of series) {
-      const y = fn(x),
-        py = 210 - ((y - view.cy) * 360) / view.radius;
-      if (px >= 0 && px <= 720 && py >= 0 && py <= 420)
-        svgNode(marker, "circle", {
+    const number = paired ? splitNumber : fmt;
+    readout.firstChild.textContent = symbol + " = " + number(t);
+    for (const [i, s] of series.entries()) {
+      const { x, y } = at(s, t),
+        px = p.x(x),
+        py = p.y(y);
+      const hit = readout.children[i + 1];
+      const radius =
+        s.polar && typeof s.radius === "function" ? point(s.radius, t) : null;
+      const coord = parametric
+        ? "(" + number(x) + ", " + number(y) + ")"
+        : number(y);
+      hit.textContent =
+        s.name +
+        " = " +
+        (radius === null
+          ? coord
+          : paired
+            ? number(radius)
+            : coord + " · r = " + number(radius));
+      hit.setAttribute("aria-pressed", i === active);
+      if (px >= 0 && px <= width && py >= 0 && py <= height)
+        svgNode(layers.cursor, "circle", {
           cx: px,
           cy: py,
-          r: 6,
-          fill: ink,
+          r: i === active ? 7 : 4,
+          fill: s.ink,
           stroke: "var(--paper)",
           "stroke-width": 2,
         });
-      el(readout, "b", name + " = " + fmt(y)).style.color = ink;
     }
   }
-  function render() {
-    const { cx, cy, radius } = view;
-    const step = niceStep(radius);
-    svg.replaceChildren();
-    for (const horizontal of [false, true]) {
-      const center = horizontal ? cy : cx,
-        offset = horizontal ? 210 : 360,
-        scale = (horizontal ? -360 : 360) / radius;
-      const start = Math.round(center / step);
-      for (let n = -6; n <= 6; n++) {
-        const value = (n + start) * step;
-        const pos = offset + (value - center) * scale;
-        if (pos < 0 || pos > offset * 2) continue;
-        const coords = horizontal
-          ? { x1: 0, x2: 720, y1: pos, y2: pos }
-          : { x1: pos, x2: pos, y1: 0, y2: 420 };
-        svgNode(svg, "line", {
-          ...coords,
-          stroke: value === 0 ? "var(--hint)" : "var(--line)",
-          "stroke-width": value === 0 ? 2 : 1,
-        });
-        if (pos > 24 && pos < offset * 2 - 24)
-          svgNode(
-            svg,
-            "text",
-            {
-              x: horizontal ? 8 : pos,
-              y: horizontal ? pos - 5 : 411,
-              "text-anchor": horizontal ? "start" : "middle",
-              fill: "var(--hint)",
-              "font-size": 16,
-            },
-            fmt(value),
-          );
+  function trace(t) {
+    traceField.value = String(t);
+    if (document.activeElement === svg)
+      traceField.setSelectionRange(0, traceField.value.length);
+    sample(t);
+  }
+  el(readout, "b");
+  for (const [i, s] of series.entries()) {
+    const item = button(readout, s.name, () => {
+      if (calc) {
+        calc.erase();
+        calc.here.value = String(location());
       }
-    }
-    for (const { fn, ink } of series)
-      svgNode(svg, "path", {
-        d: plotPath(fn, view),
-        stroke: ink,
-        "stroke-width": 3,
-        fill: "none",
-      });
-    svg.append(marker);
-    trace.value = fmt(cx);
-    sample(cx);
+      choose(i);
+    });
+    item.style.color = s.ink;
+    item.title = s.name + " = " + s.text;
   }
-  trace.oninput = () => sample(trace.valueAsNumber);
-  svg.onpointermove = svg.onpointerdown = (e) => {
-    const box = svg.getBoundingClientRect();
-    const x =
-      view.cx + (((e.clientX - box.left) / box.width) * 2 - 1) * view.radius;
-    trace.value = String(+x.toPrecision(6));
-    sample(trace.valueAsNumber);
-  };
-  for (const [title, label, dx, dy, factor] of [
+  if (open && series.length && (mode === "Graph" || paired))
+    button(
+      readout,
+      paired ? "Full graph" : "Split",
+      () => open(paired ? "Graph" : "Split"),
+      "plot-switch",
+    );
+  function sync() {
+    if (fields)
+      for (const [k, input] of Object.entries(fields))
+        input.value = String(view.bounds[k]);
+  }
+  function render(center = false) {
+    drawTools?.cancel();
+    layers = draw(svg, { view, series, points });
+    paintMarks(layers.marks, view);
+    if (calc) {
+      calc.erase();
+      const [lo, hi] = range();
+      calc.lower.value = String(lo);
+      calc.upper.value = String(hi);
+    }
+    const b = view.bounds;
+    hint.textContent =
+      "x [" +
+      fmt(b.xmin) +
+      ", " +
+      fmt(b.xmax) +
+      "] · y [" +
+      fmt(b.ymin) +
+      ", " +
+      fmt(b.ymax) +
+      "]" +
+      (sequence && b.xmax - b.xmin >= 4096 ? " · Integer points thinned" : "");
+    if (paired)
+      hint.textContent =
+        series.length > 1 ? "← → rows · ↑ ↓ curves" : "← → rows · Click to pin";
+    trace(center ? middle() : location());
+    if (calc) calc.here.value = String(location());
+    sync();
+  }
+  function change(next, center = true) {
+    updateFrame(view, next);
+    locked = false;
+    zooming = false;
+    anchor = rectangle = null;
+    render(center);
+  }
+  function reset() {
+    change(legacyFrame());
+  }
+  function typed() {
+    const t = value(traceField);
+    if ((parametric || sequence) && clamp(t) !== t)
+      throw Error(
+        sequence
+          ? "Trace a whole number inside the sequence range."
+          : "Trace " + symbol + " inside the selected parameter range.",
+      );
+    if (calc) {
+      calc.erase();
+      calc.here.value = String(t);
+    }
+    locked = true;
+    sample(t);
+  }
+  traceField.oninput = run(typed);
+  function reframe(t) {
+    if (parametric) return;
+    const b = view.bounds;
+    if (t >= b.xmin && t <= b.xmax) return;
+    const dist = (b.xmax - b.xmin) / 2;
+    change(
+      frame(t - dist, t + dist, b.ymin, b.ymax, b.xscl, b.yscl, b.traceStep),
+      false,
+    );
+    locked = true;
+  }
+  function move(t) {
+    locked = true;
+    reframe(t);
+    trace(t);
+    if (calc) calc.here.value = String(t);
+  }
+  if (paired) {
+    pair = splitTable(surface, controls, saves, {
+      view,
+      series,
+      selected,
+      choose,
+      button,
+      download,
+      report,
+      location,
+      move,
+    });
+  }
+  for (const [title, label, x, y, k] of [
     ["Zoom in", "+", 0, 0, 0.5],
     ["Zoom out", "−", 0, 0, 2],
     ["Pan left", "←", -1, 0, 1],
@@ -119,69 +321,368 @@ export function drawGraph(host, series, view, button) {
     ["Pan up", "↑", 0, 1, 1],
     ["Pan down", "↓", 0, -1, 1],
   ]) {
-    const key = button(controls, label, () => {
-      view.cx += (dx * view.radius) / 3;
-      view.cy += (dy * view.radius) / 3;
-      view.radius = Math.max(1e-6, Math.min(1e6, view.radius * factor));
-      render();
-    });
-    key.setAttribute("aria-label", title);
+    if (paired && (x || y)) continue;
+    const key = button(
+      controls,
+      label,
+      run(() => change(transform(view.bounds, x, y, k))),
+    );
     key.title = title;
+    key.setAttribute("aria-label", title);
   }
-  button(controls, "Reset", () => {
-    Object.assign(view, { cx: 0, cy: 0, radius: 10 });
-    render();
-  });
+  button(controls, "Reset", run(reset));
+  if (download)
+    for (const type of ["SVG", "PNG"])
+      button(
+        saves,
+        "Save " + type,
+        run(() =>
+          savePlot(type, svg, { series, download, urls }, calc?.detail()),
+        ),
+      );
   render();
-}
-
-export function drawTable(host, series, view, button) {
-  const controls = row(host);
-  function input(label, value) {
-    const item = el(el(controls, "label", label), "input");
-    item.type = "number";
-    item.step = "any";
-    item.value = value;
-    item.oninput = render;
-    return item;
-  }
-  const start = input("Start x", view.start),
-    step = input("Step", view.step);
-  for (const n of [-1, 1])
-    button(controls, n < 0 ? "Previous" : "Next", () => {
-      if (render()) {
-        start.value = fmt(view.start + n * 10 * view.step);
-        render();
-      }
+  if (paired) run(() => reframe(location()))();
+  if (mode === "Window") {
+    const grid = el(panel, "div", "", "plot-window");
+    fields = {};
+    for (const [key, label] of [
+      ["xmin", "Xmin"],
+      ["xmax", "Xmax"],
+      ["xscl", "Xscl"],
+      ["ymin", "Ymin"],
+      ["ymax", "Ymax"],
+      ["yscl", "Yscl"],
+      ["traceStep", "Trace step"],
+    ])
+      fields[key] = numberBox(grid, label, view.bounds[key]);
+    for (const field of Object.values(fields)) field.oninput = () => report();
+    if (parametric || sequence) {
+      fields.traceStep.parentElement.hidden = true;
+      el(
+        grid,
+        "small",
+        sequence ? "Trace moves by 1 term." : "Set the trace step in Y=.",
+        "plot-hint",
+      );
+    }
+    apply = run(() => {
+      const names = [
+        "xmin",
+        "xmax",
+        "ymin",
+        "ymax",
+        "xscl",
+        "yscl",
+        "traceStep",
+      ];
+      change(frame(...names.map((k) => value(fields[k]))));
+      report("Window applied.");
     });
-  const table = el(el(host, "div", "", "calc-table"), "table");
-  const message = el(host, "p");
-  function render() {
-    table.replaceChildren();
-    const a = start.valueAsNumber,
-      b = step.valueAsNumber;
-    if (
-      !Number.isFinite(a) ||
-      !Number.isFinite(b) ||
-      !Number.isFinite(a + 10 * b) ||
-      a + b === a
-    ) {
-      message.textContent = "Enter a finite start and a nonzero step.";
-      return false;
+    button(grid, "Apply window", apply, "plot-primary");
+    el(
+      panel,
+      "small",
+      "Enter a number or expression. A scale of 0 hides ticks for that axis. Dense ticks are spaced out.",
+      "plot-hint",
+    );
+  }
+  if (mode === "Zoom") {
+    const items = row(panel, "plot-presets");
+    const names = [
+      "ZStandard",
+      "ZSquare",
+      "ZTrig",
+      "ZDecimal",
+      "ZInteger",
+      "ZQuadrant1",
+      "ZoomFit",
+    ];
+    if (points.length) names.push("ZoomStat");
+    for (const name of names)
+      button(
+        items,
+        name,
+        run(() => change(preset(name, view.bounds, series, degrees, points))),
+      );
+    button(
+      items,
+      "ZPrevious",
+      run(() => {
+        if (!view.previousBounds) throw Error("No previous window yet.");
+        change(view.previousBounds);
+      }),
+    );
+    button(
+      items,
+      "ZBox",
+      run(() => {
+        zooming = !zooming;
+        if (zooming) report("Drag a rectangle on the graph to zoom in.");
+      }),
+    );
+    el(
+      panel,
+      "small",
+      "ZSquare gives axes equal units. ZoomFit fits the sampled curves. ZPrevious swaps the last two windows.",
+      "plot-hint",
+    );
+  }
+  if (mode === "Format") {
+    const format = view.plotFormat;
+    const form = row(panel, "plot-format");
+    const grid = pick(form, "Grid", ["Lines", "Dots", "Off"], format.grid);
+    const style = pick(form, "Curves", ["Line", "Points"], format.style);
+    const axes = pick(form, "Axes", ["On", "Off"], format.axes ? "On" : "Off");
+    const numbers = pick(
+      form,
+      "Numbers",
+      ["On", "Off"],
+      format.numbers ? "On" : "Off",
+    );
+    for (const control of [grid, style, axes, numbers])
+      control.onchange = () => {
+        Object.assign(format, {
+          grid: grid.value,
+          style: style.value,
+          axes: axes.value === "On",
+          numbers: numbers.value === "On",
+        });
+        render();
+      };
+  }
+  if (mode === "Calc" && series.length)
+    calc = calculation(panel, {
+      view,
+      series,
+      button,
+      choose,
+      report,
+      trace,
+      clear,
+      selected,
+      location,
+      getLayers: () => layers,
+    });
+  if (mode === "Draw")
+    drawTools = drawing(panel, {
+      view,
+      button,
+      report,
+      getLayers: () => layers,
+    });
+  if (mode === "Trace") {
+    el(
+      panel,
+      "small",
+      "Use ← → to trace and ↑ ↓ to change curves. Click the graph to pin or release a point.",
+      "plot-hint",
+    );
+    if (open)
+      button(saves, "Table here", () => {
+        if (parametric || sequence)
+          view.paramTable = { start: location(), step: range()[2] };
+        else view.start = location();
+        open("Table");
+      });
+    reframe(location());
+  }
+  const coords = (e) => {
+    const box = svg.getBoundingClientRect();
+    const u = ((e.clientX - box.left) / box.width) * width,
+      v = ((e.clientY - box.top) / box.height) * height;
+    return {
+      u: Math.max(0, Math.min(width, u)),
+      v: Math.max(0, Math.min(height, v)),
+    };
+  };
+  // Screen coordinates rarely land exactly on an axis or tick. Snap only
+  // within half a chart pixel, leaving precision entry to the text fields.
+  function coordinate(raw, lo, hi, scale, pixels) {
+    const tolerance = (hi - lo) / pixels / 2;
+    if (Math.abs(raw) < tolerance) return 0;
+    if (scale > 0 && scale > tolerance * 2) {
+      const nearest = Math.round(raw / scale) * scale;
+      if (Math.abs(nearest - raw) < tolerance) raw = nearest;
     }
-    message.textContent = "A dash marks an undefined result.";
-    view.start = a;
-    view.step = b;
-    const heading = el(table, "tr");
-    el(heading, "th", "x");
-    for (const s of series) el(heading, "th", s.name).style.color = s.ink;
-    for (let i = 0; i < 10; i++) {
-      const x = +(a + i * b).toPrecision(15);
-      const line = el(table, "tr");
-      el(line, "th", fmt(x));
-      for (const s of series) el(line, "td", fmt(s.fn(x)));
+    const rounded = +raw.toPrecision(10);
+    return Math.abs(rounded - raw) <= tolerance / 20 ? rounded : raw;
+  }
+  const pointerX = (p, u) =>
+    coordinate(
+      p.fromX(u),
+      view.bounds.xmin,
+      view.bounds.xmax,
+      view.bounds.xscl,
+      width,
+    );
+  const pointerY = (p, v) =>
+    coordinate(
+      p.fromY(v),
+      view.bounds.ymin,
+      view.bounds.ymax,
+      view.bounds.yscl,
+      height,
+    );
+  function pointer(e) {
+    const { u, v } = coords(e),
+      p = project(view.bounds);
+    if (!Number.isFinite(u + v)) return;
+    if (anchor) {
+      for (const [k, n] of Object.entries({
+        x: Math.min(u, anchor.u),
+        y: Math.min(v, anchor.v),
+        width: Math.abs(anchor.u - u),
+        height: Math.abs(anchor.v - v),
+      }))
+        rectangle.setAttribute(k, n);
+      return;
     }
+    let t = clamp(pointerX(p, u));
+    if (parametric) {
+      let min = Infinity;
+      for (const q of layers.lists[selected()]) {
+        const d = (p.x(q.x) - u) ** 2 + (p.y(q.y) - v) ** 2;
+        if (d < min) {
+          min = d;
+          t = q.t;
+        }
+      }
+      if (!Number.isFinite(min)) return;
+    }
+    if (calc) {
+      calc.erase();
+      calc.here.value = String(t);
+    }
+    trace(t);
+  }
+  svg.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    svg.focus({ preventScroll: true });
+    if (drawTools) {
+      const { u, v } = coords(e),
+        p = project(view.bounds);
+      drawTools.place(pointerX(p, u), pointerY(p, v));
+      return;
+    }
+    if (zooming) {
+      anchor = coords(e);
+      rectangle = svgNode(layers.extras, "rect", {
+        fill: "var(--orange)",
+        "fill-opacity": 0.14,
+        stroke: "var(--orange)",
+        "stroke-width": 2,
+      });
+      svg.setPointerCapture(e.pointerId);
+    } else {
+      pointer(e);
+      locked = !locked;
+    }
+  };
+  svg.onpointermove = (e) => {
+    if (anchor || (!locked && !zooming && (!calc || e.buttons === 1)))
+      pointer(e);
+  };
+  svg.onpointercancel = () => {
+    anchor = null;
+    rectangle?.remove();
+    rectangle = null;
+  };
+  const finishBox = run((e) => {
+    const a = anchor,
+      b = coords(e),
+      p = project(view.bounds);
+    svg.onpointercancel();
+    if (Math.abs(a.u - b.u) < 8 || Math.abs(a.v - b.v) < 8)
+      throw Error("Drag a larger rectangle.");
+    change(
+      frame(
+        p.fromX(Math.min(a.u, b.u)),
+        p.fromX(Math.max(a.u, b.u)),
+        p.fromY(Math.max(a.v, b.v)),
+        p.fromY(Math.min(a.v, b.v)),
+      ),
+    );
+  });
+  svg.onpointerup = (e) => {
+    if (anchor) finishBox(e);
+  };
+  function press(label) {
+    const focused = document.activeElement;
+    const inField = root.contains(focused) && focused.matches("input");
+    if (label === "Clear") {
+      if (inField) return false;
+      locked = false;
+      zooming = false;
+      svg.onpointercancel();
+      calc?.erase();
+      drawTools?.cancel();
+      trace(middle());
+      if (calc) calc.here.value = String(location());
+      report();
+      return true;
+    }
+    if (label === "Enter") {
+      if (pair && focused === pair.field)
+        run(() => {
+          pair.refresh();
+          traceField.focus({ preventScroll: true });
+          svg.focus({ preventScroll: true });
+          traceField.setSelectionRange(0, traceField.value.length);
+        })();
+      else if (drawTools && focused !== traceField) drawTools.run();
+      else if (apply && focused !== traceField) apply();
+      else if (calc && focused !== traceField) calc.run();
+      else
+        run(() => {
+          typed();
+          reframe(location());
+          // Enter commits a trace value. Give arrows back to the graph and
+          // let the next number replace the committed value.
+          if (focused === traceField) {
+            svg.focus({ preventScroll: true });
+            traceField.setSelectionRange(0, traceField.value.length);
+          }
+        })();
+      return true;
+    }
+    if (!["Left", "Right", "Up", "Down"].includes(label)) return false;
+    const d = label === "Down" || label === "Right" ? 1 : -1;
+    if (fields && inField && focused !== traceField) {
+      const boxes = Object.values(fields).filter(
+          (box) => !box.parentElement.hidden,
+        ),
+        i = boxes.indexOf(focused);
+      const delta = label === "Up" || label === "Down" ? d * 3 : d;
+      const next = boxes[(i + delta + boxes.length) % boxes.length];
+      next.focus();
+      next.select();
+      return true;
+    }
+    run(() => {
+      locked = true;
+      calc?.erase();
+      if (label === "Up" || label === "Down") {
+        if (series.length)
+          choose((selected() + d + series.length) % series.length);
+      } else {
+        const step = pair ? pair.step() : range()[2];
+        const next = clamp(steppedValue(location(), step, d));
+        move(next);
+      }
+    })();
     return true;
   }
-  render();
+  svg.onkeydown = (e) => {
+    if (press(e.key.replace(/^Arrow/, ""))) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+  return { press, dispose };
+}
+export function drawGraph(host, series, view, button) {
+  return mountPlot(host, { series, view, button, mode: "Graph" });
+}
+export function drawTable(host, series, view, button) {
+  return mountPlot(host, { series, view, button, mode: "Table" });
 }

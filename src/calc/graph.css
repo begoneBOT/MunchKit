@@ -1,0 +1,353 @@
+.calc .calc-plot {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.calc .calc-plot [hidden] {
+  display: none !important;
+}
+.calc .calc-plot .plot-panel:not(:empty) {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 15px;
+}
+.calc .calc-plot .sr-row {
+  margin: 8px 0;
+  gap: 7px;
+  align-items: end;
+}
+.calc .calc-plot .plot-panel > .sr-row:first-child {
+  margin-top: 0;
+}
+.calc .calc-plot .plot-panel > .sr-row:last-child {
+  margin-bottom: 0;
+}
+.calc .calc-plot .plot-window {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.calc .calc-plot .plot-window button {
+  grid-column: span 2;
+}
+#work .calc .calc-plot label {
+  min-width: 0;
+  font-size: 13px;
+  gap: 4px;
+}
+#work .calc .calc-plot .sr-row label {
+  min-width: min(110px, 100%);
+  flex: 1 0 110px;
+}
+#work .calc .calc-plot input,
+#work .calc .calc-plot select {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  width: 100%;
+  padding: 7px 9px;
+  min-width: 0;
+  height: 38px;
+}
+.calc .calc-plot .plot-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+.calc .calc-plot .plot-presets,
+.calc .calc-plot .plot-actions {
+  align-items: center;
+}
+.calc .calc-plot .plot-hint,
+#work .calc .plot-note {
+  display: block;
+  color: var(--hint);
+  font-size: 13px;
+  line-height: 1.45;
+}
+#work .calc .plot-note:not(:empty) {
+  padding: 5px 0;
+}
+#work .calc .plot-note.plot-error {
+  color: var(--strong);
+  font-weight: 600;
+}
+.calc .plot-actions .plot-hint {
+  flex: 1 1 180px;
+}
+.calc .calc-plot .plot-answer:not(:empty) {
+  display: block;
+  font: 700 16px/1.45 var(--head);
+  padding: 8px 0;
+  color: var(--curve1);
+}
+.calc .calc-plot .plot-solutions:empty {
+  display: none;
+}
+.calc .calc-plot svg {
+  touch-action: none;
+  aspect-ratio: 12/7;
+  width: 100%;
+  cursor: crosshair;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 10px 0;
+  display: block;
+}
+.calc .calc-plot .calc-trace {
+  display: flex;
+  align-items: center;
+  gap: 5px 8px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.calc .calc-plot .calc-trace b {
+  margin-right: 4px;
+  line-height: 1.2;
+  font: 650 15px/1.4 var(--head);
+}
+.calc .calc-plot .calc-trace button {
+  font-size: 13px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.calc .calc-plot .calc-trace button[aria-pressed="true"] {
+  border-color: currentColor;
+  background: var(--soft);
+}
+.calc .calc-plot .plot-navigation button {
+  min-width: 35px;
+  padding: 7px 10px;
+}
+.calc .calc-plot .plot-navigation button:not(:last-child) {
+  font-size: 17px;
+  line-height: 1.1;
+}
+.calc .calc-plot .plot-navigation button:last-child {
+  margin-left: auto;
+}
+.calc .calc-plot .calc-table {
+  max-height: 370px;
+  min-width: 0;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: auto;
+}
+.calc .calc-plot .calc-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.calc .calc-plot :is(th, td) {
+  padding: 7px 12px;
+}
+.calc .calc-plot .calc-table tr > *:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+.calc .calc-plot .calc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.calc .calc-plot .calc-table thead th:first-child {
+  z-index: 2;
+}
+.calc .calc-plot .calc-table tbody tr {
+  cursor: pointer;
+}
+.calc .calc-plot .calc-table tbody tr:hover {
+  background: var(--soft);
+}
+.calc .calc-plot .calc-table tr[aria-current="true"] > * {
+  background: var(--tint);
+}
+@media (max-width: 540px) {
+  .calc .calc-plot .plot-panel:not(:empty) {
+    padding: 8px;
+  }
+  .calc .calc-plot .plot-window {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .calc .calc-plot .plot-window button {
+    grid-column: auto;
+  }
+}
+.calc .calc-plot .plot-draw-actions .plot-hint {
+  flex: 1 1 auto;
+  align-self: center;
+}
+.calc .calc-plot .plot-draw-actions button:disabled {
+  opacity: 0.48;
+}
+#work .calc .calc-plot .plot-coords label:has([data-plot-text]) {
+  flex: 2 1 160px;
+}
+/* Preserve the plot coordinate system while reserving space for actions on
+   laptops. A smaller viewport scales both axes by the same factor. */
+.calc .calc-plot:is([data-plot-mode="Graph"], [data-plot-mode="Trace"]) svg {
+  width: min(
+    100%,
+    max(265px, calc((100cqh - var(--plot-controls, 185px)) * 12 / 7))
+  );
+  margin: 4px auto;
+}
+.calc .calc-plot[data-plot-mode="Trace"] {
+  --plot-controls: 226px;
+}
+.calc .calc-plot[data-plot-mode="Trace"] .plot-panel {
+  margin: 0 0 5px;
+  padding: 4px 0;
+  line-height: 1.25;
+  border: 0;
+  background: none;
+}
+.calc .calc-plot .plot-actions {
+  margin-block-end: 3px;
+}
+@container (max-height:300px) {
+  .calc .calc-plot[data-plot-mode="Graph"] svg,
+  .calc .calc-plot[data-plot-mode="Trace"] svg {
+    width: min(100%, max(180px, calc((100cqh - 62px) * 12 / 7)));
+  }
+}
+@container (max-width:525px) {
+  .calc .calc-plot[data-plot-mode="Trace"] {
+    --plot-controls: 260px;
+  }
+  .calc .calc-plot .plot-navigation {
+    gap: 5px;
+  }
+  .calc .calc-plot .plot-navigation button {
+    min-width: 32px;
+    padding-inline: 6px;
+  }
+  #work .calc .calc-plot .plot-navigation label {
+    min-width: 70px;
+    flex: 1 0 70px;
+  }
+  .calc .calc-plot .plot-actions .plot-hint {
+    flex-basis: 88px;
+    font-size: 11px;
+  }
+  .calc .calc-plot .plot-actions button {
+    padding-inline: 7px;
+  }
+}
+.calc .calc-plot .calc-trace .plot-switch {
+  margin-left: auto;
+  padding-inline: 12px;
+  color: var(--curve1);
+  border-color: var(--line);
+}
+.calc .calc-plot .plot-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(174px, 1fr);
+  grid-template-rows: minmax(196px, auto);
+  align-items: center;
+  gap: 9px;
+  margin-top: 5px;
+}
+.calc .calc-plot .plot-pair svg {
+  margin: 0;
+}
+.calc .plot-pair svg text {
+  font-size: 20px;
+}
+.calc .calc-plot .plot-paired-table {
+  align-self: stretch;
+  max-height: none;
+  height: 0;
+  min-height: 100%;
+  border-radius: 9px;
+}
+.calc .calc-plot .plot-paired-table table {
+  width: 100%;
+  table-layout: fixed;
+}
+.calc .plot-paired-table :is(th, td) {
+  text-align: right;
+  font-size: 12px;
+  line-height: 1.3;
+  padding: 4px 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calc
+  .calc-plot[data-plot-mode="Split"]
+  .calc-trace
+  button[aria-pressed="false"] {
+  display: none;
+}
+.calc
+  .calc-plot[data-plot-mode="Split"]
+  .calc-trace
+  button[aria-pressed="true"] {
+  min-width: 0;
+  max-width: 100%;
+  justify-self: start;
+  line-height: 1.25;
+}
+.calc .calc-plot[data-plot-mode="Split"] .calc-trace {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+}
+.calc .calc-plot[data-plot-mode="Split"] .calc-trace b {
+  max-width: 120px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.calc .plot-paired-table table:has(th:nth-child(4)) :is(th, td) {
+  font-size: 11px;
+  padding-inline: 2px;
+}
+#work .calc .calc-plot[data-plot-mode="Split"] .plot-navigation label {
+  min-width: 65px;
+  flex: 1 1 65px;
+}
+.calc .calc-plot[data-plot-mode="Split"] .plot-actions .plot-hint {
+  flex: 1 1 94px;
+  font-size: 12px;
+}
+@container (max-width: 500px) {
+  .calc .calc-plot .plot-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(148px, 36%);
+    grid-template-rows: minmax(168px, auto);
+  }
+  .calc .plot-paired-table table:has(th:nth-child(4)) :is(th, td) {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+  .calc .plot-pair svg text {
+    font-size: 24px;
+  }
+  .calc .calc-plot[data-plot-mode="Split"] .plot-actions button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  .calc .plot-paired-table :is(th, td) {
+    font-size: 11px;
+    padding: 3px 2px;
+  }
+}
+@container (max-width:500px) and (min-height:516px) {
+  .calc .calc-plot .plot-pair {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 168px;
+  }
+  .calc .calc-plot .plot-pair svg {
+    width: min(100%, calc((100cqh - 360px) * 12 / 7));
+    margin-inline: auto;
+  }
+}
