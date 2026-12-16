@@ -1,3 +1,5 @@
+import { photoFilter } from "../photo-adjustments.js";
+
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 export function layout(width, height, p) {
   if (!(width > 0 && height > 0) || width * height > 34e6)
@@ -68,9 +70,8 @@ export function drawFrame(ctx, video, area, p, seconds) {
   ctx.translate(cw / 2, ch / 2);
   ctx.scale(p.flip === "Horizontal" ? -1 : 1, p.flip === "Vertical" ? -1 : 1);
   ctx.rotate(((p.turn || 0) * Math.PI) / 180);
-  if (p.brightness !== undefined) {
-    if (!("filter" in ctx))
-      throw Error("Canvas color adjustment is unavailable here.");
+  const color = p.brightness !== undefined;
+  if (color && "filter" in ctx) {
     ctx.filter =
       "brightness(" +
       p.brightness +
@@ -82,6 +83,13 @@ export function drawFrame(ctx, video, area, p, seconds) {
   }
   ctx.drawImage(video, x, y, w, h, -dw / 2, -dh / 2, dw, dh);
   ctx.restore();
+  // Some WebKit builds have no canvas filters. Match the photo editor’s
+  // pixel adjustments, keeping the video tool’s wider saturation range.
+  if (color && !("filter" in ctx)) {
+    const frame = ctx.getImageData(0, 0, cw, ch);
+    photoFilter([p.brightness, p.contrast, p.color], 300)(frame.data);
+    ctx.putImageData(frame, 0, 0);
+  }
   if (p.caption && seconds >= (p.from ?? 0) && seconds < (p.to ?? Infinity)) {
     const lines = p.caption.split(/\r?\n/);
     const size = Math.max(1, Math.round((Math.min(cw, ch) * p.font) / 100));

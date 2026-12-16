@@ -269,6 +269,7 @@ function mount(kit, key) {
       sheet.querySelectorAll(".reader-mask").forEach((el) => el.remove());
       if (!mask) return;
       const local = masks.filter((m) => m.page === shown);
+      undo.hidden = !local.length;
       for (const m of local) {
         const block = node("span", "", "reader-mask", sheet);
         Object.assign(block.style, {
@@ -437,7 +438,7 @@ function mount(kit, key) {
       "secondary",
     );
     const actions = node("div", "", "line", panel);
-    act(
+    const undo = act(
       "Undo on page",
       () => {
         const index = masks.findLastIndex((m) => m.page === shown);

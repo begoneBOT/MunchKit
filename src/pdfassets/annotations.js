@@ -206,7 +206,7 @@ export function mountAnnotations(kit, controller) {
   zoom.onchange = () =>
     (sheet.style.width = zoom.selectedIndex ? zoom.value : "100%");
   const actions = row();
-  act(
+  const undo = act(
     "Undo on page",
     () => {
       const i = marks.findLastIndex((m) => m.page === page);
@@ -333,6 +333,7 @@ export function mountAnnotations(kit, controller) {
     if (draft) el.classList.add("asset-draft");
   };
   function redraw() {
+    undo.hidden = !marks.some((m) => m.page === page);
     sheet.querySelectorAll(".asset-mark").forEach((el) => el.remove());
     list.replaceChildren();
     progress.textContent =

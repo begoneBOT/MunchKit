@@ -1,9 +1,8 @@
 import {
-  capture,
+  captureSlides,
   detach,
   loadVideo,
   seek,
-  stopTracks,
   formats,
 } from "../video/media.js";
 import { gifWorker, library } from "./engines.js";
@@ -113,7 +112,7 @@ async function convertFrames(
       signal.throwIfAborted();
       progress(i, n);
       orig.getContext("2d").putImageData(new ImageData(pixels, w, h), 0, 0);
-      const ms = Math.round(delay / speed);
+      const ms = Math.max(mode === "movie" ? 35 : 0, Math.round(delay / speed));
       if (mode === "zip") {
         const blob = await new Promise((res) => orig.toBlob(res));
         if (!blob || (total += blob.size) > 80 * 1024 ** 2)
@@ -145,25 +144,15 @@ async function convertFrames(
       target.width + (target.width % 2),
       target.height + (target.height % 2),
     );
-    draw(even, defer[0].copy);
-    const stream = even.captureStream(30);
-    let timer;
-    try {
-      return await capture(stream, format, 2000000, signal, (stop) => {
-        let i = 0;
-        function step() {
-          if (signal.aborted) return;
-          if (i === n) return stop();
-          const { copy, ms } = defer[i++];
-          draw(even, copy);
-          timer = setTimeout(step, Math.max(35, ms));
-        }
-        step();
-      });
-    } finally {
-      clearTimeout(timer);
-      stopTracks(stream);
-    }
+    return await captureSlides(
+      even,
+      format,
+      2000000,
+      30,
+      defer.map((f) => f.ms),
+      (i) => draw(even, defer[i].copy),
+      signal,
+    );
   } finally {
     read.stop();
   }
@@ -258,7 +247,7 @@ export function registerMotion(kit) {
           mode === "zip"
             ? "Up to 300 frames and 40 megapixels total."
             : mode === "movie"
-              ? "One loop in real time. Keep this tab visible. Playback timing is approximate."
+              ? "Exports one silent loop. Keep this tab visible until the file is ready. Timing may vary by browser."
               : "Up to 40 megapixels across the animation. Transparent areas become white. File size can increase.",
         );
         const current = active();
@@ -269,7 +258,8 @@ export function registerMotion(kit) {
         };
         onClose(stop);
         const progress = (i, n) => {
-          if (current()) status("Frame " + (i + 1) + " of " + n);
+          if (current() && job && !job.signal.aborted)
+            status("Frame " + (i + 1) + " of " + n);
         };
         const actions = line();
         const run = button(
@@ -282,86 +272,95 @@ export function registerMotion(kit) {
             const list = selected(f);
             job = new AbortController();
             const { signal } = job;
-            const w = width ? number(width, 16, 1280, true) : 4096;
-            const palette = colors ? Number(colors.value) : 0;
-            let result;
-            if (clip) {
-              const rate = number(fps, 0.2, 24);
-              const out = await writer();
-              if (photos) {
-                if (list.length > 150) throw Error("Choose up to 150 photos.");
-                let c;
-                for (const [i, file] of list.entries()) {
-                  signal.throwIfAborted();
-                  const img = await decodePhoto(file);
-                  try {
-                    if (img.width * img.height > 32e6)
-                      throw Error(
-                        "Reduce large images to 32 megapixels first.",
+            cancel.hidden = false;
+            try {
+              const w = width ? number(width, 16, 1280, true) : 4096;
+              const palette = colors ? Number(colors.value) : 0;
+              let result;
+              if (clip) {
+                const rate = number(fps, 0.2, 24);
+                const out = await writer();
+                if (photos) {
+                  if (list.length > 150)
+                    throw Error("Choose up to 150 photos.");
+                  let c;
+                  for (const [i, file] of list.entries()) {
+                    signal.throwIfAborted();
+                    const img = await decodePhoto(file);
+                    try {
+                      if (img.width * img.height > 32e6)
+                        throw Error(
+                          "Reduce large images to 32 megapixels first.",
+                        );
+                      c ??= canvas(
+                        ...dimensions(img.width, img.height, w, list.length),
                       );
-                    c ??= canvas(
-                      ...dimensions(img.width, img.height, w, list.length),
+                      draw(c, img);
+                      out.add(c, 1000 / rate, palette);
+                      progress(i, list.length);
+                    } finally {
+                      img.close?.();
+                    }
+                    await tick();
+                  }
+                } else {
+                  const media = document.createElement("video"),
+                    url = URL.createObjectURL(list[0]);
+                  try {
+                    media.muted = true;
+                    await loadVideo(media, url, signal);
+                    const start = number(from, 0, media.duration);
+                    const len = Math.min(
+                      number(length, 0.1, 30),
+                      media.duration - start,
                     );
-                    draw(c, img);
-                    out.add(c, 1000 / rate, palette);
-                    progress(i, list.length);
+                    const count = Math.ceil(len * rate);
+                    if (!count || count > 240)
+                      throw Error("Select 1–240 frames within the clip.");
+                    const c = canvas(
+                      ...dimensions(
+                        media.videoWidth,
+                        media.videoHeight,
+                        w,
+                        count,
+                      ),
+                    );
+                    for (let i = 0; i < count; i++) {
+                      await seek(media, start + i / rate, signal);
+                      draw(c, media);
+                      out.add(c, 1000 / rate, palette);
+                      progress(i, count);
+                    }
                   } finally {
-                    img.close?.();
+                    detach(media);
+                    URL.revokeObjectURL(url);
                   }
-                  await tick();
                 }
-              } else {
-                const media = document.createElement("video"),
-                  url = URL.createObjectURL(list[0]);
-                try {
-                  media.muted = true;
-                  await loadVideo(media, url, signal);
-                  const start = number(from, 0, media.duration);
-                  const len = Math.min(
-                    number(length, 0.1, 30),
-                    media.duration - start,
-                  );
-                  const count = Math.ceil(len * rate);
-                  if (!count || count > 240)
-                    throw Error("Select 1–240 frames within the clip.");
-                  const c = canvas(
-                    ...dimensions(
-                      media.videoWidth,
-                      media.videoHeight,
-                      w,
-                      count,
-                    ),
-                  );
-                  for (let i = 0; i < count; i++) {
-                    await seek(media, start + i / rate, signal);
-                    draw(c, media);
-                    out.add(c, 1000 / rate, palette);
-                    progress(i, count);
-                  }
-                } finally {
-                  detach(media);
-                  URL.revokeObjectURL(url);
-                }
-              }
-              result = out.save();
-            } else
-              result = await convertFrames(
-                list[0],
-                mode,
-                w,
-                palette,
-                speed ? number(speed, 0.25, 4) : 1,
-                fmt?.value,
-                signal,
-                progress,
-              );
-            if (!current() || signal.aborted) return;
-            download("MunchKit." + result.type.split("/")[1], result);
-            status("Exported " + result.size.toLocaleString() + " bytes.");
+                result = out.save();
+              } else
+                result = await convertFrames(
+                  list[0],
+                  mode,
+                  w,
+                  palette,
+                  speed ? number(speed, 0.25, 4) : 1,
+                  fmt?.value,
+                  signal,
+                  progress,
+                );
+              if (!current() || signal.aborted) return;
+              download("MunchKit." + result.type.split("/")[1], result);
+              status("Exported " + result.size.toLocaleString() + " bytes.");
+            } catch (error) {
+              if (!signal.aborted) throw error;
+            } finally {
+              cancel.hidden = true;
+              job = null;
+            }
           },
           actions,
         );
-        button(
+        const cancel = button(
           "Cancel",
           () => {
             if (run.disabled) {
@@ -372,10 +371,22 @@ export function registerMotion(kit) {
           actions,
           "secondary",
         );
-        f.onchange = () => {
-          stop();
-          status();
-        };
+        cancel.hidden = true;
+        for (const input of [
+          f,
+          width,
+          colors,
+          fps,
+          from,
+          length,
+          speed,
+          fmt,
+        ].filter(Boolean)) {
+          input.oninput = () => {
+            stop();
+            status();
+          };
+        }
       },
       aliases,
     );

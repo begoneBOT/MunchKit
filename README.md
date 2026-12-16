@@ -43,10 +43,23 @@ Save the packs you want before going offline. Choose the downloaded file in the 
 | Pack | What it adds | What to check |
 | --- | --- | --- |
 | [OCR · 5.2 MiB](https://begonebot.github.io/MunchKit/MunchKit-OCR.pack) | [Image and PDF OCR](https://begonebot.github.io/MunchKit/#image-and-pdf-ocr) reads English, Hindi or both. Up to 12 pages at a time. | Check names, numbers and line breaks in the editable output. JSON contains the original readings. |
+| [Vision Max · 738 MiB](https://github.com/begoneBOT/MunchKit/releases/download/vision-max-v1/MunchKit-Vision-Max.pack) | [Remove backgrounds](https://begonebot.github.io/MunchKit/#background-remover), [detect objects](https://begonebot.github.io/MunchKit/#object-detector) and [enlarge images in full color](https://begonebot.github.io/MunchKit/#upscale-image) at 2× or 4×. Includes all compact models. | Select once per tab. Check cutouts, labels and newly reconstructed detail. Larger models need more memory and time. |
 | [Vision · 11.4 MiB](https://begonebot.github.io/MunchKit/MunchKit-Vision.pack) | [Remove backgrounds](https://begonebot.github.io/MunchKit/#background-remover), [detect objects](https://begonebot.github.io/MunchKit/#object-detector) or [enlarge a small image 3×](https://begonebot.github.io/MunchKit/#upscale-image). | Check edges, labels and reconstructed details. The detector knows 80 categories. |
 | [Narration · 2.5 MiB](https://begonebot.github.io/MunchKit/MunchKit-Narration.pack) | [Text to speech](https://begonebot.github.io/MunchKit/#text-to-speech) and [PDF read aloud](https://begonebot.github.io/MunchKit/#pdf-read-aloud) can save a US English WAV. | Up to 6,000 characters or 10 minutes. Review names, accents and numbers. Scans need OCR first. |
 | [Legacy video · 505 KiB](https://begonebot.github.io/MunchKit/munchkit-legacy-video-v1.zip) | [AVI and WMV to MP4](https://begonebot.github.io/MunchKit/#avi-and-wmv-to-mp4) converts supported progressive MJPEG, MPEG-4 Part 2 or Windows Media clips. | Leave the ZIP intact. Up to 32 MiB, five minutes and 1920 × 1080. H.264 and AAC depend on your browser. |
 | [Voice · 31.9 MiB](https://begonebot.github.io/MunchKit/MunchKit-Voice.pack) | [Transcribe audio and video](https://begonebot.github.io/MunchKit/#transcribe-audio-video) using multilingual Whisper tiny. Edit passages, save TXT, SRT or VTT, or print a PDF. | Use a browser-readable track up to 5 minutes and 64 MiB. Compare the draft and approximate timestamps with the recording. |
+
+### Using Vision Max
+
+Download **MunchKit-Vision-Max.pack** above and keep the file intact. Open one of the three image tools in the current version of MunchKit. Choose a photo, select the pack and wait for verification. You can switch tools without reselecting the pack. **Forget pack** releases it from the tab. Older offline HTML copies need an update to recognize Max.
+
+- **Background remover** runs a second check at Maximum detail. Compare **Main subject** with **Keep more** if part of a group is missing. **Mask** shows exactly where the model would keep pixels. Review hair and gaps against a solid fill.
+- **Object detector** offers three model sizes, the same 80 categories and a score threshold. Download labeled PNGs or JSON with coordinates in the original picture.
+- **Upscale image** starts with Natural. Compare Texture if you want a different reconstruction. Use **2×** for a 1920 × 1080 photo to get 3840 × 2160. Inputs can be up to 4 MP and 3200 px per side at 2×, or 1 MP and 1600 px per side at 3× and 4×. Select **Compare detail** and drag the divider. Use the position sliders to check edges and small type before saving. Upscaling can invent detail.
+
+Automatic processing tries the graphics processor when available. Choose CPU only if needed. Quick uses the compact models. The page reads the selected file in slices and keeps inference local. See [quality measurements and model sources](research/vision-quality.md).
+
+If a download is missing, leave the tool open, wait a second and choose **Save again**. The retry link keeps the most recent result until you close the tool or create another file.
 
 ## What’s included
 
@@ -184,6 +197,8 @@ npm test
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
 Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Install additional engines with `npx playwright-core install webkit firefox`. Use `MK_BROWSERS=chromium,webkit,firefox npm run test:browser` for all three. Tests use disposable browser contexts and synthetic files. They open every tool, check the calculator’s 50 keys at 15 desktop sizes in Wide and 10 in Handheld, exercise all 12 apps, switch screens during a PNG save, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input.
+
+For the full desktop check, run `npm run audit:desktop`. It writes a separate temporary report directory and verifies one workflow record for each catalog entry, plus the home screen and a resize test in nine window sizes. Use `MK_BROWSERS=chromium,webkit,firefox` to run it in all three engines. Input devices, speech, clipboard and print dialogs use isolated fixtures. Exports use the browsers’ actual file downloads. Test the large optional pack separately with `npm run audit:vision -- /path/to/MunchKit-Vision-Max.pack`. Set `AUDIT_ALL_LEVELS=1` to exercise every model or `AUDIT_CPU=1` for the CPU path. On a WebGPU desktop, `AUDIT_RECOVERY=1` also checks a one-byte change to a test copy and recovery from a simulated graphics failure.
 
 To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
 

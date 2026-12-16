@@ -1,6 +1,7 @@
 import { layout, interval, times, drawFrame } from "./layout.js";
 import {
   capture,
+  captureSlides,
   detach,
   formats,
   loadVideo,
@@ -774,7 +775,6 @@ function reel(kit) {
       inputs.forEach((i) => (i.disabled = true));
       cancel.hidden = false;
       result.reset();
-      let stream, paint;
       try {
         const [w, h] =
           shape.value === "9:16"
@@ -808,31 +808,14 @@ function reel(kit) {
         }
         canvas.hidden = false;
         status("Recording slideshow…");
-        stream = canvas.captureStream(24);
-        const blob = await capture(
-          stream,
+        const blob = await captureSlides(
+          canvas,
           type,
           mbps * 1e6,
+          24,
+          slides.map(() => duration),
+          (i) => ctx.drawImage(slides[i], 0, 0),
           signal,
-          (finish) => {
-            const start = performance.now();
-            const draw = () => {
-              if (signal.aborted) return;
-              const index = Math.floor((performance.now() - start) / duration);
-              if (index >= slides.length) return finish();
-              ctx.drawImage(slides[index], 0, 0);
-              paint = requestAnimationFrame(draw);
-            };
-            document.addEventListener(
-              "visibilitychange",
-              () => {
-                if (document.hidden)
-                  finish(Error("Keep this tab visible during export."));
-              },
-              { signal },
-            );
-            draw();
-          },
         );
         signal.throwIfAborted();
         result.show(blob);
@@ -842,8 +825,6 @@ function reel(kit) {
         if (alive()) status("Canceled.");
       } finally {
         controller.abort();
-        stopTracks(stream);
-        cancelAnimationFrame(paint);
         inputs.forEach((i) => (i.disabled = false));
         cancel.hidden = canvas.hidden = true;
       }

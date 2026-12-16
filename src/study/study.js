@@ -175,7 +175,7 @@ export function mountStudy(host, download) {
           ? "Draft"
           : item.total
             ? item.graded + " / " + item.total + " answered"
-            : item.size + " cards";
+            : item.size + (item.size === 1 ? " card" : " cards");
         el(b, "small", details);
         if (item.reviewOn) el(b, "small", reviewLabel(item.reviewOn), "due");
       }

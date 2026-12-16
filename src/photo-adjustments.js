@@ -1,12 +1,20 @@
 // Match the order of canvas brightness(), contrast() and saturate(). Work
 // on straight sRGB bytes, clamping after each stage. Keep alpha unchanged.
-export function photoFilter([brightness, contrast, saturation]) {
+export function photoFilter(
+  [brightness, contrast, saturation],
+  maxSaturation = 200,
+) {
   if (
     ![brightness, contrast, saturation].every(
-      (n) => Number.isFinite(n) && n >= 0 && n <= 200,
+      (n, i) =>
+        Number.isFinite(n) && n >= 0 && n <= (i === 2 ? maxSaturation : 200),
     )
   )
-    throw Error("Use adjustments between 0% and 200%.");
+    throw Error(
+      maxSaturation === 200
+        ? "Use adjustments between 0% and 200%."
+        : "Check the video color settings.",
+    );
   const map = Float64Array.from({ length: 256 }, (_, n) => {
     const light = Math.min(255, (n * brightness) / 100);
     return Math.min(

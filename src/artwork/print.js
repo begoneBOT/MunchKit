@@ -307,7 +307,7 @@ function mount({
   });
   const [zoom, horizontal, vertical] = axes;
   const reset = row(markers);
-  button(
+  const recenter = button(
     "Recenter",
     () => {
       horizontal.value = vertical.value = 50;
@@ -335,7 +335,12 @@ function mount({
   measure.setAttribute("aria-live", "polite");
   const buttons = row(preview);
   const save = button("Download JPEG", () => prepare(true), buttons);
-  button("Check size", () => prepare(false), buttons, "secondary");
+  const check = button(
+    "Check size",
+    () => prepare(false),
+    buttons,
+    "secondary",
+  );
   note(
     "Exports omit original metadata, including embedded credits and GPS. Verify the dimensions and file limit against your form.",
     preview,
@@ -355,6 +360,7 @@ function mount({
   const jpeg = () => single() && format.value === "JPEG";
   const hide = (el, hidden) => (el.parentElement.hidden = hidden);
   function controls() {
+    recenter.disabled = check.disabled = !image;
     hide(format, !single());
     hide(quality, !jpeg());
     settings.hidden = dims.hidden = caption.hidden = only();
@@ -493,7 +499,7 @@ function mount({
       if (exporting) throw Error("Choose a photo first.");
       return;
     }
-    if (previewTimer) {
+    if (previewTimer || !plan) {
       clearTimeout(previewTimer);
       render();
     }
@@ -637,6 +643,7 @@ function mount({
     image?.close?.();
     image = null;
     clearPreview();
+    controls();
   }
   onClose(release);
   picker.onchange = async () => {

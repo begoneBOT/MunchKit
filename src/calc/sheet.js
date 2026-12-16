@@ -511,7 +511,7 @@ export function mountSheet(host, ctx) {
       report(
         "Copied " +
           values.length +
-          " numbers to " +
+          (values.length === 1 ? " number to " : " numbers to ") +
           ui.target +
           ". Labels and blanks were skipped.",
       );

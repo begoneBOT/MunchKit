@@ -215,6 +215,7 @@ export function registerCrypto({
           el.oninput = () => {
             revision++;
             result.value = "";
+            status();
           };
         if (key)
           onClose(() => {

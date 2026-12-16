@@ -83,6 +83,9 @@ button:hover {
   outline-offset: 3px;
 }
 .logo {
+  /* Include the rotated stamp in the clickable box. */
+  padding: 5px;
+  margin-inline-start: -5px;
   font: 700 25px var(--head);
   letter-spacing: -1.4px;
   gap: 11px;
@@ -1121,6 +1124,10 @@ dialog:has(.abi) {
   color: var(--hint);
   font-weight: 400;
 }
+#save-result[data-rapid] small {
+  display: block;
+  color: var(--strong);
+}
 #save-offline small {
   display: none;
 }
@@ -1147,4 +1154,39 @@ dialog:has(.abi) {
   nav:has(#save-offline:not([hidden])) #offline {
     display: none;
   }
+}
+
+.vision-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.vision-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 10px;
+}
+.vision-choices .mk-pack-link {
+  margin: 0;
+  padding: 14px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  text-decoration: none;
+  line-height: 1.4;
+  font-size: 15px;
+}
+.vision-choices .vision-best {
+  background: var(--tint);
+  color: var(--strong);
+}
+.vision-choices .mk-pack-link:hover {
+  border-color: var(--strong);
+}
+.vision-choices small {
+  display: block;
+  font-size: 13px;
+  font-weight: 450;
+  margin-top: 7px;
+  color: var(--hint);
 }

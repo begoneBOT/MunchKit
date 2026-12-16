@@ -67,3 +67,27 @@ test("Arbitrary files, mislabeled pictures and empty media do not offer conversi
     assert.deepEqual(destinations(names), []);
   }
 });
+
+test("short media converters do not offer a dead Cancel button between jobs", async (t) => {
+  const { open, q, all, action } = app(t);
+  for (const name of [
+    "GIF maker",
+    "Video to GIF",
+    "GIF frames",
+    "GIF compressor",
+    "GIF to video",
+    "Audio converter",
+    "Extract video audio",
+    "Pitch shifter",
+    "Audio tempo",
+  ]) {
+    open(name);
+    const cancel = all("#work button").find(
+      (el) => el.textContent === "Cancel",
+    );
+    assert.ok(cancel.hidden, name);
+    await action(q("#work button").textContent);
+    assert.ok(cancel.hidden, name);
+    q("#close").click();
+  }
+});

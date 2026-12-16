@@ -103,8 +103,8 @@ function mount({
   x.min = y.min = 0;
   width.min = height.min = 1;
   const actions = line();
-  button("Center", () => move(0, 0, true), actions, "secondary");
-  button(
+  const center = button("Center", () => move(0, 0, true), actions, "secondary");
+  const resetButton = button(
     "Reset crop",
     () => {
       reset();
@@ -138,6 +138,7 @@ function mount({
   const free = () => aspect.value === "Free",
     overview = () => view.selectedIndex === 1;
   function controls() {
+    center.disabled = resetButton.disabled = zoom.disabled = !pic;
     zoom.parentElement.firstChild.textContent = "Zoom · " + zoom.value + "%";
     width.parentElement.hidden = height.parentElement.hidden = !free();
     quality.disabled = format.value === "PNG";

@@ -7,7 +7,9 @@
   "scripts": {
     "build": "node scripts/build-ocr.mjs && node scripts/build-transcript.mjs && node scripts/build-vision.mjs && node build.js",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node scripts/browser-check.mjs"
+    "test:browser": "node scripts/browser-check.mjs",
+    "audit:desktop": "node scripts/audit-desktop.mjs",
+    "audit:vision": "node scripts/audit-vision-max.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "1.2.7",

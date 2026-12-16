@@ -118,7 +118,11 @@ export function importPanel(root, { text, settings, btn, update, create }) {
       el(
         preview,
         "b",
-        cards.length + " cards · Preview of first " + Math.min(cards.length, 5),
+        cards.length === 1
+          ? "1 card · Preview"
+          : cards.length +
+              " cards · Preview of first " +
+              Math.min(cards.length, 5),
       );
       for (const pair of cards.slice(0, 5)) {
         const item = el(preview, "div");

@@ -67,3 +67,23 @@ test("Closing a tool or preparing a new file supersedes a delayed WebP download"
   assert.equal(link.hasAttribute("href"), false);
   assert.equal(link.textContent, "");
 });
+
+test("A rapid burst keeps the same file available and advises without triggering more downloads", async (t) => {
+  const { link, files, save, clear } = fixture(t, false);
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  save("result.txt", new Blob(["verified"]));
+  const click = () =>
+    link.dispatchEvent(new link.ownerDocument.defaultView.MouseEvent("click"));
+  for (let i = 0; i < 9; i++) click();
+  assert.match(link.textContent, /Retry/);
+  assert.ok(link.hasAttribute("data-rapid"));
+  assert.equal(link.href, files[0].url);
+  assert.equal(files.length, 1);
+  now = 1200;
+  click();
+  assert.equal(link.querySelector("small").textContent, "result.txt");
+  assert.equal(link.hasAttribute("data-rapid"), false);
+  clear();
+  assert.equal(link.textContent, "");
+});

@@ -1,5 +1,22 @@
 // A clip is one or two parallel arrays of linear PCM, at a common sample rate.
 export const rate = 44100;
+// An AudioEncoder constructor does not imply support for AAC. Ask about
+// the actual mono/stereo profile before offering a downloadable ringtone.
+export async function ringtoneAAC(channels, encoder = globalThis.AudioEncoder) {
+  const config = {
+    codec: "mp4a.40.2",
+    numberOfChannels: channels,
+    sampleRate: rate,
+    bitrate: channels === 1 ? 96000 : 160000,
+  };
+  try {
+    return (await encoder?.isConfigSupported?.(config))?.supported
+      ? config
+      : null;
+  } catch {
+    return null;
+  }
+}
 export function checkSize(length, sr = rate) {
   if (!Number.isInteger(length) || length < 1 || length > sr * 180)
     throw Error(

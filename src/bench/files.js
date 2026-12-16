@@ -265,6 +265,11 @@ export function registerFiles({
         offset = field("Byte offset (decimal)", "number", 0),
         nav = line(),
         alive = active();
+      // These controls follow the displayed byte range. A momentary busy
+      // button would re-enable itself after the read, even at the last page.
+      const previous = node("button", "Previous", "secondary", nav),
+        next = node("button", "Next", "secondary", nav);
+      offset.min = 0;
       const view = node("pre", "", "mk-hex");
       let rev = 0;
       const show = async () => {
@@ -272,7 +277,9 @@ export function registerFiles({
           file = f.files[0];
         view.textContent = "";
         status();
+        previous.disabled = next.disabled = true;
         if (!file) return;
+        offset.max = Math.max(0, file.size - 1);
         const start = offset.valueAsNumber;
         if (
           !Number.isSafeInteger(start) ||
@@ -280,23 +287,28 @@ export function registerFiles({
           start > Math.max(0, file.size - 1)
         )
           return status("Enter an offset within this file.", true);
+        const end = Math.min(start + 512, file.size);
         const bytes = new Uint8Array(
-          await file.slice(start, start + 512).arrayBuffer(),
+          await file.slice(start, end).arrayBuffer(),
         );
         if (!alive() || rev !== id) return;
         view.textContent = hexPage(bytes, start) || "Empty file";
-        status(file.size.toLocaleString() + " bytes · " + (kind(bytes) || ""));
-      };
-      const go = (by) => {
-        const last = Math.max(0, (f.files[0]?.size || 1) - 1);
-        offset.value = Math.max(
-          0,
-          Math.min(last - (last % 512), (offset.valueAsNumber || 0) + by),
+        previous.disabled = start === 0;
+        next.disabled = end === file.size;
+        const type = start === 0 && kind(bytes);
+        status(
+          file.size.toLocaleString() +
+            " bytes" +
+            (end ? " · Offsets " + start + "–" + (end - 1) : "") +
+            (type ? " · " + type : ""),
         );
-        return show();
       };
-      button("Previous", () => go(-512), nav, "secondary");
-      button("Next", () => go(512), nav, "secondary");
+      const go = (by) => () => {
+        offset.value = Math.max(0, offset.valueAsNumber + by);
+        return offset.oninput();
+      };
+      previous.onclick = go(-512);
+      next.onclick = go(512);
       f.addEventListener("input", () => (offset.value = 0));
       live([f, offset], show);
     },

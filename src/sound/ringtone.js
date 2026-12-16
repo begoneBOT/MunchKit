@@ -1,6 +1,6 @@
 import { mediaWorker } from "../bench/engines.js";
 import { decodeMedia, mp3 } from "../bench/conversion.js";
-import { rate, edit, wav, inspect } from "./engine.js";
+import { rate, edit, wav, inspect, ringtoneAAC } from "./engine.js";
 import { draw } from "./view.js";
 
 export const maxRing = 29.8;
@@ -115,10 +115,10 @@ export function ringtoneTool(kit) {
   const name = field("File name", "text", "ringtone", options);
   name.maxLength = 65;
   const actions = line();
-  const formats = node(
-    "p",
-    "WAV and MP3 are available locally. M4R uses this browser’s AAC encoder and is checked for playback before saving. Device installation is separate.",
-  );
+  const supported =
+    "WAV and MP3 are available locally. M4R uses this browser’s AAC encoder and is checked for playback before saving. Device installation is separate.";
+  const formats = node("p", supported);
+  let canEncodeAAC = false;
   const result = node("div");
   let source,
     duration = 0,
@@ -177,7 +177,14 @@ export function ringtoneTool(kit) {
     status("Reading audio…");
     try {
       const clip = await decodeMedia(item, 300);
+      const aac =
+        document.getElementById("pack-media") &&
+        (await ringtoneAAC(clip.length));
       if (!live() || token !== fileRevision) return;
+      canEncodeAAC = !!aac;
+      formats.textContent = canEncodeAAC
+        ? supported
+        : "AAC encoding is unavailable here. Choose WAV or MP3.";
       duration = Math.floor((clip[0].length * 1000) / rate) / 1000;
       if (duration < 0.25)
         throw Error("Choose at least a quarter second of audio.");
@@ -292,11 +299,7 @@ export function ringtoneTool(kit) {
         ext === "m4r" ? "primary" : "secondary",
       );
     output("mp3");
-    if (globalThis.AudioEncoder && document.getElementById("pack-media"))
-      output("m4r");
-    else
-      formats.textContent =
-        "AAC encoding is unavailable here. Choose WAV or MP3.";
+    if (canEncodeAAC) output("m4r");
     const cancel = button(
       "Cancel export",
       () => {

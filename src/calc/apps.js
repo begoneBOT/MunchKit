@@ -191,10 +191,7 @@ export function mountApps(host, ctx) {
     root.replaceChildren();
     root.scrollTop = 0;
     const head = row(root);
-    if (name !== "Apps")
-      action(head, "‹ Apps", () =>
-        name === "Units" ? show("Apps") : open("Apps"),
-      );
+    if (name !== "Apps") action(head, "‹ Apps", () => open("Apps"));
     el(
       head,
       "strong",
@@ -209,7 +206,7 @@ export function mountApps(host, ctx) {
       help(body, "Choose an app or press its shortcut key.");
       const choices = div(body, "ca-choices");
       menu.forEach(([target, desc, label], i) => {
-        const go = () => (target === "Units" ? show("Units") : open(target));
+        const go = () => open(target);
         const b = action(choices, "", go, "ca-menu");
         el(b, "b", shortcut[i]);
         const text = el(b, "span");

@@ -310,6 +310,22 @@ function resume(kit) {
     addRow,
     "secondary",
   );
+  const removals = [];
+  const undo = button(
+    "Undo removal",
+    () => {
+      if (entries.length >= 24)
+        throw Error("Remove another entry before restoring this one.");
+      const { entry, index } = removals.pop();
+      container.insertBefore(entry.box, entries[index]?.box ?? null);
+      entries.splice(index, 0, entry);
+      refresh();
+      entry.fields.title.focus();
+    },
+    addRow,
+    "secondary",
+  );
+  undo.hidden = true;
   const { preview, actions, font, color } = paper(kit, refresh);
   preview.classList.add("doc-resume");
   function values(inputs) {
@@ -327,6 +343,8 @@ function resume(kit) {
     };
   }
   function refresh() {
+    undo.hidden = !removals.length;
+    entries.forEach((entry, i) => (entry.move.hidden = i === 0));
     renderResume(preview, draft());
   }
   function assign(fields, data) {
@@ -348,7 +366,7 @@ function resume(kit) {
     input(entry.fields, "points", "Highlights · one per line", "area", box);
     assign(entry.fields, data);
     const actions = node("div", "", "line", box);
-    button(
+    entry.move = button(
       "Move up",
       () => {
         const i = entries.indexOf(entry);
@@ -368,21 +386,9 @@ function resume(kit) {
       () => {
         const index = entries.indexOf(entry);
         entries.splice(index, 1);
+        removals.push({ entry, index });
         box.remove();
         refresh();
-        const undo = button(
-          "Undo removal",
-          () => {
-            if (entries.length >= 24)
-              throw Error("Remove another entry before restoring this one.");
-            container.insertBefore(box, entries[index]?.box ?? null);
-            entries.splice(index, 0, entry);
-            undo.remove();
-            refresh();
-          },
-          addRow,
-          "secondary",
-        );
       },
       actions,
       "secondary",
@@ -396,9 +402,8 @@ function resume(kit) {
     color.value = data.accent;
     font.onchange();
     entries.length = 0;
+    removals.length = 0;
     container.replaceChildren();
-    for (const undo of [...addRow.querySelectorAll("button")].slice(1))
-      undo.remove();
     data.entries.forEach((e) => add(e));
     refresh();
   }
@@ -414,21 +419,23 @@ function resume(kit) {
     actions,
     "secondary",
   );
+  const drafts = [];
   importButton(kit, "Load draft", ".json", (source) => {
     const data = parseResume(source);
-    const before = draft();
+    drafts.push(draft());
     apply(data);
-    const undo = button(
-      "Restore previous draft",
-      () => {
-        apply(before);
-        undo.remove();
-        status();
-      },
-      actions,
-      "secondary",
-    );
+    restore.hidden = false;
   })(actions);
+  const restore = button(
+    "Restore previous draft",
+    () => {
+      apply(drafts.pop());
+      restore.hidden = !drafts.length;
+    },
+    actions,
+    "secondary",
+  );
+  restore.hidden = true;
   node(
     "p",
     "Save a draft before closing to edit it later. The JSON file contains the personal details you enter.",
@@ -675,16 +682,29 @@ function signature(kit) {
     if (!placement)
       throw Error("Enter a name or note, or choose a signature image.");
     const source = view;
-    const png = await new Promise((resolve) => mark.toBlob(resolve));
-    if (!png) throw Error("This image could not be embedded.");
-    const bytes = await imprint(
-      source.file,
-      source.index,
-      placement,
-      await png.arrayBuffer(),
-    );
-    if (alive() && source === view)
-      download("marked.pdf", new Blob([bytes], { type: "application/pdf" }));
+    // A new preview during encoding used to silently discard this download.
+    const controls = [input, page, style, ink, text, image, x, y, width];
+    controls.forEach((el) => (el.disabled = true));
+    stage.inert = true;
+    try {
+      status("Saving marked PDF…");
+      const png = await new Promise((resolve) => mark.toBlob(resolve));
+      if (!png) throw Error("This image could not be embedded.");
+      if (!alive()) return;
+      const bytes = await imprint(
+        source.file,
+        source.index,
+        placement,
+        await png.arrayBuffer(),
+      );
+      if (alive() && source === view) {
+        download("marked.pdf", new Blob([bytes], { type: "application/pdf" }));
+        status("Marked PDF ready.");
+      }
+    } finally {
+      stage.inert = false;
+      controls.forEach((el) => (el.disabled = false));
+    }
   });
   node(
     "p",

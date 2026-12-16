@@ -7,7 +7,7 @@ import {
   EncodedPacket,
   EncodedAudioPacketSource,
 } from "mediabunny";
-import { rate } from "./engine.js";
+import { rate, ringtoneAAC } from "./engine.js";
 
 async function encode(clip) {
   const channels = clip.length,
@@ -20,16 +20,8 @@ async function encode(clip) {
     clip.some((c) => c.length !== frames)
   )
     throw Error("Use a mono or stereo selection of up to 29.8 seconds.");
-  const config = {
-    codec: "mp4a.40.2",
-    numberOfChannels: channels,
-    sampleRate: rate,
-    bitrate: channels === 1 ? 96000 : 160000,
-  };
-  if (
-    !self.AudioEncoder ||
-    !(await AudioEncoder.isConfigSupported(config)).supported
-  )
+  const config = await ringtoneAAC(channels);
+  if (!config)
     throw Error(
       "AAC encoding is unavailable in this browser. Choose WAV or MP3.",
     );

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rate, inspect, synth } from "../src/sound/engine.js";
+import { rate, inspect, synth, ringtoneAAC } from "../src/sound/engine.js";
 import {
   sequence,
   pattern,
@@ -140,5 +140,29 @@ test("ringtone bounds include short alerts, reject silence and reserve room for 
   assert.throws(
     () => ringtone([new Float32Array(rate)], { ...base, end: 1 }),
     /silent/,
+  );
+});
+
+test("ringtone export checks the actual AAC profile before offering M4R", async () => {
+  const mono = {
+    isConfigSupported: async (cfg) => ({
+      supported: cfg.numberOfChannels === 1,
+    }),
+  };
+  assert.deepEqual(await ringtoneAAC(1, mono), {
+    codec: "mp4a.40.2",
+    sampleRate: 44100,
+    numberOfChannels: 1,
+    bitrate: 96000,
+  });
+  assert.equal(await ringtoneAAC(2, mono), null);
+  assert.equal(await ringtoneAAC(1, null), null);
+  assert.equal(
+    await ringtoneAAC(2, {
+      isConfigSupported: async () => {
+        throw Error("unavailable");
+      },
+    }),
+    null,
   );
 });

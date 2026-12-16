@@ -43,6 +43,7 @@ const units = {
 };
 export function convertUnit(kind, value, from, to) {
   if (!Number.isFinite(value)) throw Error("Enter a finite number.");
+  if (from === to) return value;
   if (kind === "Temperature") {
     const c =
       from === "°F"
@@ -59,6 +60,26 @@ export function payment(principal, percent, months) {
   return rate === 0
     ? principal / months
     : (principal * rate) / -Math.expm1(-months * Math.log1p(rate));
+}
+// Calculate each balance from the remaining payments. Subtracting rounded
+// differences from the last balance compounds error over long schedules.
+export function paymentSchedule({ r, m, c }) {
+  const rate = r / 1200;
+  const log = Math.log1p(rate);
+  const rows = ["Month,Payment,Principal,Interest,Balance"];
+  for (let i = 1; i <= m; i++) {
+    const remaining = m - i;
+    const principal = c * Math.exp(-(remaining + 1) * log);
+    const interest = c * -Math.expm1(-(remaining + 1) * log);
+    const balance =
+      rate === 0 ? c * remaining : c * (-Math.expm1(-remaining * log) / rate);
+    rows.push(
+      [i, ...[c, principal, interest, balance].map((n) => n.toFixed(2))].join(
+        ",",
+      ),
+    );
+  }
+  return rows.join("\r\n");
 }
 export function calendarAge(birth, asof) {
   if (!birth || !asof || birth > asof)
@@ -172,25 +193,9 @@ export function registerUtilities({
         return { p, r, m, c: payment(p, r, m) };
       };
       button("Download payment schedule", () => {
-        const { p, r, m, c } = plan();
-        let balance = p,
-          rows = ["Month,Payment,Principal,Interest,Balance"];
-        for (let i = 1; i <= m; i++) {
-          const interest = (balance * r) / 1200;
-          const paid = i === m ? balance : c - interest;
-          balance -= paid;
-          rows.push(
-            [
-              i,
-              ...[paid + interest, paid, interest, balance].map((n) =>
-                n.toFixed(2),
-              ),
-            ].join(","),
-          );
-        }
         download(
           "schedule.csv",
-          new Blob([rows.join("\r\n")], { type: "text/csv" }),
+          new Blob([paymentSchedule(plan())], { type: "text/csv" }),
         );
       });
       live([total, rate, term], () => {
@@ -304,7 +309,8 @@ export function registerUtilities({
                 }
               : {
                   Ratio: w / g + ":" + h / g,
-                  "Target pixels": x + " × " + Math.round((x * h) / w),
+                  "Target pixels":
+                    x + " × " + Math.max(1, Math.round((x * h) / w)),
                 },
           );
         });

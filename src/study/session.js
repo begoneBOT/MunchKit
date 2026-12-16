@@ -8,6 +8,7 @@ import {
   missed,
   MAX_CARDS,
   MAX_IMAGES,
+  isColumnHeading,
   parsePairs,
   readDeck,
   parseStudyJSON,
@@ -89,14 +90,18 @@ export function retryCSV(deck) {
   const cards = retryFile(deck).cards;
   if (cards.some((c) => c.frontImage || c.backImage))
     throw Error("Choose the study file to keep images.");
-  return Papa.unparse(
-    cards.map((c) => [c.front, c.back]),
-    { quotes: true, escapeFormulae: true },
-  );
+  const rows = cards.map((c) => [c.front, c.back]);
+  // Quizlet allows a literal Term / Definition card. An explicit heading
+  // prevents our CSV reader from dropping that first question on reimport.
+  if (rows.length && isColumnHeading(...rows[0]))
+    rows.unshift(["Question", "Answer"]);
+  return Papa.unparse(rows, { quotes: true, escapeFormulae: true });
 }
 export async function loadStudyFile(file) {
   const backup = /\.json$/i.test(file.name);
-  if (file.size > (backup ? MAX_DECK_CHARS : 5 * 1024 ** 2))
+  // 500 cards × 2 sides × 4,000 UTF-16 units can require 12,000,000
+  // UTF-8 bytes plus CSV separators. parsePairs still validates every row.
+  if (file.size > (backup ? MAX_DECK_CHARS : 12 * 1024 ** 2))
     throw Error("That file is too large. Try a smaller set.");
   const text = await file.text();
   if (backup) {

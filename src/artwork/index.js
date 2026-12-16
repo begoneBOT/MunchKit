@@ -174,6 +174,7 @@ export function registerArt(kit) {
         }
         function update() {
           revision++;
+          spec.invalidate?.();
           timer ??= setTimeout(preview, 25);
         }
         for (const el of work.querySelectorAll("input,select,textarea"))
@@ -262,7 +263,7 @@ export function registerArt(kit) {
       word.maxLength = 100;
       word.placeholder = "Width × height";
       const seed = count(options, "Seed", 73, 0, 99999);
-      let css;
+      let css, code;
       function settings() {
         const s = type.value;
         fields.forEach((el, i) =>
@@ -281,14 +282,18 @@ export function registerArt(kit) {
         size: () => [read(width), read(height)],
         after() {
           css = node("div", "", "art-code");
-          const label = node("small", "CSS background", "file-hint", css);
-          const result = output("backdrop.css");
-          css.append(result.parentElement, work.lastElementChild);
+          node("small", "CSS background", "file-hint", css);
+          code = output("backdrop.css");
+          css.append(code.parentElement, work.lastElementChild);
           settings();
+        },
+        invalidate() {
+          // A failed size check skips paint. Don't offer the previous
+          // background for Copy or Download while inputs are changing.
+          code.value = "";
         },
         paint(ctx, w, h) {
           const [a, b, c, d] = fields.map((el) => el.value);
-          const code = css.querySelector("textarea");
           code.value = "";
           const mode = type.value;
           let style = a;
@@ -518,26 +523,18 @@ export function registerArt(kit) {
       const strokes = [];
       let current,
         length = 0;
-      button(
-        "Undo",
-        () => {
-          length -= strokes.pop()?.length || 0;
-          current = null;
-          update();
-        },
-        buttons,
-        "secondary",
-      );
-      button(
-        "Clear drawing",
-        () => {
-          strokes.length = length = 0;
-          current = null;
-          update();
-        },
-        buttons,
-        "secondary",
-      );
+      const undo = node("button", "Undo", "secondary", buttons),
+        erase = node("button", "Clear drawing", "secondary", buttons);
+      undo.disabled = erase.disabled = true;
+      function removeStroke(all) {
+        if (all) strokes.length = length = 0;
+        else length -= strokes.pop()?.length || 0;
+        current = null;
+        undo.disabled = erase.disabled = !strokes.length;
+        update();
+      }
+      undo.onclick = () => removeStroke(false);
+      erase.onclick = () => removeStroke(true);
       note(
         "Draw inside the box or switch to Type. For a photo, crop around your own signature first. Light paper becomes transparent. Inspect the result before use.",
       );
@@ -578,6 +575,7 @@ export function registerArt(kit) {
         canvas.setPointerCapture(e.pointerId);
         current = [];
         strokes.push(current);
+        undo.disabled = erase.disabled = false;
         point(e);
       };
       canvas.onpointermove = (e) => {

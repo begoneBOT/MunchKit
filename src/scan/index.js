@@ -283,7 +283,7 @@ export function registerScan(kit) {
           },
           settings,
         );
-        action(
+        const undoMask = action(
           "Undo mask",
           () => {
             curr().masks.pop();
@@ -557,7 +557,7 @@ export function registerScan(kit) {
           ];
         }
         original.onpointerdown = (e) => {
-          if (!e.isPrimary || e.button !== 0) return;
+          if (busy || !e.isPrimary || e.button !== 0) return;
           const [x, y] = pointer(e);
           original.setPointerCapture(e.pointerId);
           if (edit.selectedIndex) drag = { x, y };
@@ -623,6 +623,7 @@ export function registerScan(kit) {
         function refresh() {
           revision++;
           status();
+          undoMask.hidden = !curr()?.masks.length;
           if (curr()) redraw();
           clearTimeout(timer);
           timer = setTimeout(() => {
@@ -664,13 +665,27 @@ export function registerScan(kit) {
               image.width = 0;
             }
           };
+        // Changing a page, its masks or its settings invalidates the in-flight
+        // render. Keep the chosen inputs stable, but never trap a live camera.
+        let locked;
         function begin() {
           ensureIdle();
           if (!curr()) throw Error("Choose or capture a photo first.");
           if (drag) throw Error("Finish dragging before saving.");
           const token = revision;
           busy = true;
+          locked = [
+            ...work.querySelectorAll(
+              "input:enabled,select:enabled,button:enabled",
+            ),
+          ].filter((el) => el !== cancel);
+          locked.forEach((el) => (el.disabled = true));
           return () => here() && token === revision;
+        }
+        function finish() {
+          locked.forEach((el) => (el.disabled = false));
+          locked = null;
+          busy = false;
         }
         async function savePNG() {
           const valid = begin();
@@ -681,7 +696,7 @@ export function registerScan(kit) {
             if (valid()) download("scan-" + (index + 1) + ".png", blob);
           } finally {
             if (canvas) canvas.width = 0;
-            busy = false;
+            finish();
           }
         }
         async function savePDF() {
@@ -752,7 +767,7 @@ export function registerScan(kit) {
             }
           } finally {
             scans.forEach((c) => (c.width = 0));
-            busy = false;
+            finish();
           }
         }
         onClose(() => {

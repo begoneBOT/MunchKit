@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument, PDFName, degrees } from "pdf-lib";
+import { app } from "./helpers.js";
 import {
   readable,
   parseResume,
@@ -117,4 +119,64 @@ test("each document tool registers in PDF", () => {
   registerDocuments({ tool: (...args) => cards.push(args) });
   assert.equal(cards.length, 4);
   assert.ok(cards.every(([, category]) => category === "PDF"));
+});
+
+test("spreadsheet imports recognize TSV and respect an explicit delimiter", async (t) => {
+  const { q, open, action, files, downloads } = app(t);
+  open("CSV to Excel");
+  const separator = q("[name=delimiter]");
+  const load = async (name) =>
+    files(new File(["Name\tCode\nTest\t0012"], name)).onchange();
+  await load("values.TSV");
+  assert.equal(separator.value, "Tab");
+  await action("Download XLSX");
+  const bytes = new Uint8Array(await downloads[0].blob.arrayBuffer());
+  const sheet = strFromU8(unzipSync(bytes)["xl/worksheets/sheet1.xml"]);
+  assert.equal(sheet.match(/<c /g).length, 4);
+  assert.match(sheet, /0012/);
+  await load("values.csv");
+  assert.equal(separator.value, "Comma");
+  separator.value = "Pipe";
+  separator.onchange();
+  await load("values.tsv");
+  assert.equal(separator.value, "Pipe");
+});
+
+test("résumé actions move rows and restore multiple removals or drafts in order", async (t) => {
+  const { q, all, open, action, input, files, downloads } = app(t);
+  const buttons = (name) =>
+    all("#work button").filter((el) => !el.hidden && el.textContent === name);
+  const title = "[name=role-degree-or-project]";
+  open("Resume builder");
+  await input(title, "First");
+  assert.equal(buttons("Move up").length, 0);
+  await action("Add entry");
+  await input(".doc-editor:last-child " + title, "Second");
+  assert.equal(buttons("Move up").length, 1);
+  await buttons("Move up")[0].onclick();
+  await action("Remove");
+  await action("Remove");
+  assert.equal(buttons("Undo removal").length, 1);
+  await action("Undo removal");
+  await action("Undo removal");
+  assert.deepEqual(
+    all(title).map((el) => el.value),
+    ["Second", "First"],
+  );
+  assert.equal(buttons("Undo removal").length, 0);
+
+  const name = "[name=full-name]";
+  await input(name, "Example");
+  await action("Save draft");
+  for (const writer of ["A", "B"]) {
+    await input(name, writer);
+    await files(downloads[0].blob).onchange();
+    assert.equal(q(name).value, "Example");
+    assert.equal(buttons("Restore previous draft").length, 1);
+  }
+  await action("Restore previous draft");
+  assert.equal(q(name).value, "B");
+  await action("Restore previous draft");
+  assert.equal(q(name).value, "A");
+  assert.equal(buttons("Restore previous draft").length, 0);
 });

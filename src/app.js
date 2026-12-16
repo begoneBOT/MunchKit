@@ -1,6 +1,7 @@
 import { saveTarget, needsWebPZip } from "./downloads.js";
 import { packLink } from "./packs.js";
 import * as visionPack from "./vision/pin.js";
+import { maxLink } from "./vision/max-pack.js";
 import * as ocrPack from "./ocr/pin.js";
 import * as voicePack from "./transcript/pin.js";
 import * as narrationPack from "./narration/pin.js";
@@ -2084,6 +2085,10 @@ $("#about").onclick = () =>
         "p",
         "For offline use, save the HTML file and open it in a modern desktop browser. Press / to search and Enter to open the first result.",
       );
+      node(
+        "p",
+        "Missing a download? Leave the tool open, wait a second and choose Save again. It uses the same file. Check the browser’s download permissions if it still doesn’t appear.",
+      );
       button("Save offline copy", saveOffline);
       const packs = node("details", "", "mk-packs");
       node("summary", "Optional offline downloads", "", packs);
@@ -2119,6 +2124,16 @@ $("#about").onclick = () =>
         const row = node("div", "", "mk-pack-row", packs);
         packLink(row, pin, label);
         node("small", features, "file-hint", row);
+        if (pin === visionPack) {
+          const detail = node("div", "", "mk-pack-row", packs);
+          maxLink(detail);
+          node(
+            "small",
+            "Higher-detail cutouts and detections, plus full-color 2× and 4× enlargement. Includes compact models.",
+            "file-hint",
+            detail,
+          );
+        }
       }
       let snapshot;
       const clear = button(

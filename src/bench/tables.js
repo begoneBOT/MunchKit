@@ -419,6 +419,14 @@ export function registerTables({
         delimiter = field("Delimiter", Object.keys(delimiters)),
         text = field("Or paste a table", "area"),
         here = active();
+      let explicitDelimiter = false;
+      delimiter.onchange = () => {
+        explicitDelimiter = true;
+      };
+      file.onchange = () => {
+        if (explicitDelimiter) return;
+        delimiter.value = /\.tsv$/i.test(file.files[0]?.name) ? "Tab" : "Comma";
+      };
       node(
         "p",
         "A selected UTF-8 file takes priority. All cells are stored as text to preserve identifiers and prevent formulas.",

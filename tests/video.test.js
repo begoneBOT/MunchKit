@@ -129,3 +129,131 @@ test("cancel does not depend on the browser delivering a final media chunk", asy
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(stopped, true);
 });
+
+test("video color works without native canvas filters and supports 300% saturation", () => {
+  const noop = () => {};
+  let pixel;
+  const ctx = {
+    fillRect: noop,
+    save: noop,
+    translate: noop,
+    scale: noop,
+    rotate: noop,
+    drawImage: noop,
+    restore: noop,
+    getImageData: () => ({ data: new Uint8ClampedArray([120, 40, 30, 255]) }),
+    putImageData: (frame) => {
+      pixel = Array.from(frame.data);
+    },
+  };
+  const color = (amount) =>
+    drawFrame(
+      ctx,
+      {},
+      layout(160, 90, {}),
+      { brightness: 100, contrast: 100, color: amount },
+      0,
+    );
+  color(0);
+  assert.deepEqual(pixel, [56, 56, 56, 255]);
+  color(300);
+  assert.deepEqual(pixel, [247, 7, 0, 255]);
+  assert.throws(() => color(301));
+});
+
+test("photo reels and GIF video keep drawing through the final hold, release capture, and report hidden tabs", async (t) => {
+  const { captureSlides } = await import("../src/video/media.js");
+  const globals = [
+    "document",
+    "MediaRecorder",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+  ];
+  const before = globals.map((k) =>
+    Object.getOwnPropertyDescriptor(globalThis, k),
+  );
+  t.after(() =>
+    globals.forEach((k, i) => {
+      if (before[i]) Object.defineProperty(globalThis, k, before[i]);
+      else delete globalThis[k];
+    }),
+  );
+  globalThis.document = Object.assign(new EventTarget(), { hidden: false });
+  globalThis.MediaRecorder = class {
+    start() {
+      this.state = "recording";
+    }
+    stop() {
+      this.state = "inactive";
+      this.ondataavailable({
+        data: new Blob(["sample"], { type: "video/webm" }),
+      });
+      this.onstop();
+    }
+  };
+  let tick,
+    stops = 0;
+  globalThis.requestAnimationFrame = (fn) => ((tick = fn), 1);
+  globalThis.cancelAnimationFrame = () => {
+    tick = null;
+  };
+  const canvas = {
+    captureStream: () => ({ getTracks: () => [{ stop: () => stops++ }] }),
+  };
+  const frames = [];
+  const run = () =>
+    captureSlides(
+      canvas,
+      "video/webm",
+      1000000,
+      30,
+      [500, 500],
+      (i) => frames.push(i),
+      new AbortController().signal,
+    );
+  const recording = run();
+  for (const time of [0, 400, 500, 800, 980, 1000]) tick(time);
+  assert.deepEqual(frames, [0, 0, 0, 1, 1, 1]);
+  assert.ok((await recording).size);
+  assert.equal(tick, null);
+  const hidden = run();
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await assert.rejects(hidden, /visible/);
+  assert.equal(stops, 2);
+});
+
+test("the WebM muxer preserves irregular slide durations including the final hold", async () => {
+  const { webmFile } = await import("../src/video/slides-worker.js");
+  const { Input, BufferSource, WEBM, EncodedPacketSink } =
+    await import("mediabunny");
+  // Timeline test only. Browser checks encode and decode real VP8 pixels.
+  const blocks = [0, 1, 2].map((n) =>
+    Uint8Array.of(0x10, 0, 0, 0x9d, 1, 0x2a, 16, 0, 16, 0, n),
+  );
+  const bytes = await webmFile({
+    width: 16,
+    height: 16,
+    durations: [300, 600, 1200],
+    blocks,
+  });
+  const reader = new Input({
+    formats: [WEBM],
+    source: new BufferSource(bytes),
+  });
+  try {
+    const track = await reader.getPrimaryVideoTrack();
+    const result = [];
+    for await (const packet of new EncodedPacketSink(track).packets())
+      result.push([packet.timestamp, packet.duration]);
+    assert.deepEqual(result, [
+      [0, 0.3],
+      [0.3, 0.6],
+      [0.9, 1.2],
+    ]);
+    assert.equal(await reader.computeDuration(), 2.1);
+    assert.equal(await reader.getPrimaryAudioTrack(), null);
+  } finally {
+    reader.dispose();
+  }
+});

@@ -631,18 +631,22 @@ export function registerPictures(kit) {
         if (x + a > w || y + b > h)
           throw Error("Keep the entire mask inside the picture.");
         masks.push(rect);
+        undo.disabled = false;
         refresh();
       }
-      button("Add mask", () => add(fields.map(read)), actions, "secondary");
-      button(
-        "Undo last mask",
-        () => {
-          masks.pop();
-          refresh();
-        },
+      const insert = button(
+        "Add mask",
+        () => add(fields.map(read)),
         actions,
         "secondary",
       );
+      const undo = node("button", "Undo last mask", "secondary", actions);
+      insert.disabled = undo.disabled = true;
+      undo.onclick = () => {
+        masks.pop();
+        undo.disabled = !masks.length;
+        refresh();
+      };
       canvas.style.cursor = "crosshair";
       canvas.style.touchAction = "none";
       function point(e) {
@@ -694,8 +698,10 @@ export function registerPictures(kit) {
         start([pic]) {
           w = pic.width;
           h = pic.height;
+          insert.disabled = false;
         },
         clear() {
+          insert.disabled = undo.disabled = true;
           masks = [];
           w = h = 0;
           start = draft = null;

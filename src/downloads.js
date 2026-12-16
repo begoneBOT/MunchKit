@@ -12,13 +12,33 @@ export function needsWebPZip(agent = globalThis.navigator?.userAgent || "") {
 export function saveTarget(link, archiveWebP = needsWebPZip()) {
   let url,
     revision = 0;
+  // Browsers do not report if a download was blocked. Offer help during a
+  // burst without claiming it failed, delaying a click or resending a file.
+  const recent = [];
+  link.addEventListener("click", () => {
+    if (!url) return;
+    const now = performance.now();
+    while (recent.length && recent[0] < now - 1100) recent.shift();
+    recent.push(now);
+    const burst = recent.length >= 9;
+    link.toggleAttribute("data-rapid", burst);
+    const detail = link.querySelector("small");
+    if (detail)
+      detail.textContent = burst ? "Blocked? Retry in 1s" : link.download;
+  });
   function clear() {
     revision++;
     if (!url) return;
     const old = url;
     url = null;
     link.hidden = true;
-    for (const name of ["href", "download", "title", "aria-label"])
+    for (const name of [
+      "href",
+      "download",
+      "title",
+      "aria-label",
+      "data-rapid",
+    ])
       link.removeAttribute(name);
     link.replaceChildren();
     // Give an already started save time to consume its blob.
@@ -56,7 +76,11 @@ export function saveTarget(link, archiveWebP = needsWebPZip()) {
     link.href = url;
     link.download = name;
     link.title =
-      "Save again · " + name + " · " + blob.size.toLocaleString() + " bytes";
+      "Save again · " +
+      name +
+      " · " +
+      blob.size.toLocaleString() +
+      " bytes. If a save was blocked, wait a second and try this link.";
     link.setAttribute("aria-label", "Save again · " + name);
     link.textContent = "Save again";
     const detail = link.ownerDocument.createElement("small");

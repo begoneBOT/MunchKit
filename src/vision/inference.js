@@ -1,11 +1,11 @@
-// COCO categories corresponding to the 80 output columns of YOLOX-Nano.
+// COCO categories in the 80 class columns shared by all three YOLOX models.
 export const categories =
   "person|bicycle|car|motorcycle|airplane|bus|train|truck|boat|traffic light|fire hydrant|stop sign|parking meter|bench|bird|cat|dog|horse|sheep|cow|elephant|bear|zebra|giraffe|backpack|umbrella|handbag|tie|suitcase|frisbee|skis|snowboard|sports ball|kite|baseball bat|baseball glove|skateboard|surfboard|tennis racket|bottle|wine glass|cup|fork|knife|spoon|bowl|banana|apple|sandwich|orange|broccoli|carrot|hot dog|pizza|donut|cake|chair|couch|potted plant|bed|dining table|toilet|tv|laptop|mouse|remote|keyboard|cell phone|microwave|oven|toaster|sink|refrigerator|book|clock|vase|scissors|teddy bear|hair drier|toothbrush".split(
     "|",
   );
 export const SIDE = 416,
   MASK = 320;
-export function inputChannels(rgba, detect) {
+export function inputChannels(rgba, detect, fixedRange = false) {
   const count = rgba.length / 4;
   const floats = new Float32Array(count * 3);
   if (detect) {
@@ -16,7 +16,7 @@ export function inputChannels(rgba, detect) {
       floats[i + 2 * count] = rgba[i * 4];
     }
   } else {
-    let max = 1;
+    let max = fixedRange ? 255 : 1;
     for (let i = 0; i < rgba.length; i += 4)
       max = Math.max(max, rgba[i], rgba[i + 1], rgba[i + 2]);
     for (let i = 0; i < count; i++) {
@@ -27,8 +27,7 @@ export function inputChannels(rgba, detect) {
   }
   return floats;
 }
-export function prepare(bitmap, detect) {
-  const size = detect ? SIDE : MASK;
+export function prepare(bitmap, detect, size = detect ? SIDE : MASK) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
@@ -40,7 +39,11 @@ export function prepare(bitmap, detect) {
   ctx.fillRect(0, 0, size, size);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, w, h);
-  const input = inputChannels(ctx.getImageData(0, 0, size, size).data, detect);
+  const input = inputChannels(
+    ctx.getImageData(0, 0, size, size).data,
+    detect,
+    size !== MASK,
+  );
   canvas.width = 0;
   return { size, input };
 }
@@ -52,13 +55,20 @@ function matches(a, b) {
   if (w <= 0 || h <= 0) return false;
   return (w * h) / (a.width * a.height + b.width * b.height - w * h) > 0.45;
 }
-export function boxes(values, width, height) {
-  if (values.length !== 3549 * 85) throw Error("Unexpected detection output.");
-  const scale = Math.max(width, height) / SIDE;
+export function detectionCount(size) {
+  return (size / 32) ** 2 * 21;
+}
+export function boxes(values, width, height, inputSize = SIDE) {
+  if (
+    ![SIDE, 640].includes(inputSize) ||
+    values.length !== detectionCount(inputSize) * 85
+  )
+    throw Error("Unexpected detection output.");
+  const scale = Math.max(width, height) / inputSize;
   const candidates = [];
   let offset = 0;
   for (const stride of [8, 16, 32]) {
-    const side = SIDE / stride;
+    const side = inputSize / stride;
     for (let row = 0; row < side; row++)
       for (let col = 0; col < side; col++, offset += 85) {
         const object = values[offset + 4];

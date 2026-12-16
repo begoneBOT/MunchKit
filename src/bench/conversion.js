@@ -240,7 +240,7 @@ export function registerConversion(kit) {
             url = null;
           }
           blob = null;
-          save.hidden = true;
+          save.hidden = cancel.hidden = true;
         };
         const convert = button(
           "Prepare audio",
@@ -252,6 +252,7 @@ export function registerConversion(kit) {
             const progress = (msg) => {
               if (here()) status(msg);
             };
+            cancel.hidden = false;
             progress("Reading audio track…");
             try {
               let clip = await decodeMedia(f1, edit ? 90 : 180);
@@ -288,6 +289,8 @@ export function registerConversion(kit) {
               );
             } catch (e) {
               if (here()) throw e;
+            } finally {
+              cancel.hidden = true;
             }
           },
           row,
@@ -302,10 +305,13 @@ export function registerConversion(kit) {
         );
         for (const el of [f, adj, format, bitrate].filter(Boolean))
           el.oninput = reset;
-        button(
+        const cancel = button(
           "Cancel",
           () => {
-            if (convert.disabled) reset();
+            if (convert.disabled) {
+              reset();
+              status("Canceled.");
+            }
           },
           row,
           "secondary",

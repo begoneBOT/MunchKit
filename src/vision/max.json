@@ -1,0 +1,53 @@
+{
+  "size": 773517335,
+  "block": 8388608,
+  "root": "ab12346a0fa80948efa2138b271209e60d58fb5aeb4b11280d5b3abb6ba4c742",
+  "sha256": "9bb122b9e7ac94948a6d24945abe9fc6f7ec3bf28c366ed659423a50d440aca4",
+  "entries": {
+    "MunchKit-Vision.pack": {
+      "start": 16318,
+      "size": 11910686,
+      "sha256": "1c51dea9dbb449e0d9b372835e6a28e6d7be426e9814bb61e2552b9613bcbacd"
+    },
+    "gpu.worker.js": {
+      "start": 12259012,
+      "size": 400588,
+      "sha256": "ba8042eb570f5dc10f16ebe4d7d99eaf549e4a1e7e44e0993b46d8e745072580"
+    },
+    "ort-wasm-simd-threaded.jsep.wasm": {
+      "start": 12659678,
+      "size": 21872216,
+      "sha256": "b45970d0632383a057c27ca5b660b216f8e00c17cf8db9f6207b5e4abc839368"
+    },
+    "birefnet_lite_768_fp16w.onnx": {
+      "start": 34531968,
+      "size": 104329641,
+      "sha256": "120ac2a3a0830a7156b5a3074d07000e0220def3b9ca68d55626b6c90a5e9b61"
+    },
+    "birefnet_lite_512_fp16w.onnx": {
+      "start": 138861683,
+      "size": 101066931,
+      "sha256": "20e3fb3e7bbb75e0b4f152759413a6ab19a599a1c2e1db7ce7741792eaf639fb"
+    },
+    "yolox_x.onnx": {
+      "start": 239928672,
+      "size": 396142663,
+      "sha256": "c892d7aaf1c4746d8a4d675bec669a4db4f434b4ee1efb654bc9b353379c7c55"
+    },
+    "yolox_m.onnx": {
+      "start": 636071393,
+      "size": 101259744,
+      "sha256": "21ff6cfdeb53b013bac2249599e55f00bff3cfdfdab37ed7a4620818c1d15b3f"
+    },
+    "RealESRGAN_x4plus.onnx": {
+      "start": 737331205,
+      "size": 33732421,
+      "sha256": "249541812cd304f157c230e5019e2710c3ae91204e7f5bb292cd792b4a44cd0d"
+    },
+    "realesr-general-x4v3.onnx": {
+      "start": 771063697,
+      "size": 2452487,
+      "sha256": "2320f29a244ab02758a81283d627d9d86f4f7621da18f3ff51f48ceff4856a8a"
+    }
+  }
+}

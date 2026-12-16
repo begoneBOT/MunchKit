@@ -24,8 +24,14 @@ function header(bytes) {
   return "";
 }
 
+function browserPlaysAVI() {
+  return !!globalThis.document
+    ?.createElement("video")
+    .canPlayType?.("video/x-msvideo");
+}
+
 // Only peek at signatures. Full decoding and validation stay with the chosen tool.
-export async function suggest(files) {
+export async function suggest(files, playsAVI = browserPlaysAVI) {
   if (!files.length) throw Error("Choose a file.");
   const bytes = files.reduce((sum, f) => sum + f.size, 0);
   const single = files.length === 1;
@@ -200,10 +206,8 @@ export async function suggest(files) {
     names.push("AVI and WMV to MP4");
   if (
     single &&
-    every(
-      ["MP4 / MOV", "WebM / MKV", "AVI"],
-      /\.(mp4|m4v|webm|mov|mkv|avi)$/i,
-    ) &&
+    (every(["MP4 / MOV", "WebM / MKV"], /\.(mp4|m4v|webm|mov|mkv)$/i) ||
+      (every(["AVI"], /\.avi$/i) && playsAVI())) &&
     !file.type?.startsWith("audio/")
   ) {
     if (bytes <= 64 * MiB && /\.mkv$/i.test(file.name))

@@ -1,3 +1,4 @@
+import { webmSlides } from "./slides.js";
 import { finalizeRecording } from "./recording.js";
 import { drawFrame, bitrate } from "./layout.js";
 
@@ -134,6 +135,67 @@ export function capture(stream, type, bps, signal, begin) {
       stop(error);
     }
   });
+}
+
+// A canvas capture stream produces frames only when the canvas changes.
+// Redraw through the end of each still. Otherwise the last slide can become
+// a single 33 ms sample even if its requested hold is several seconds.
+export async function captureSlides(
+  canvas,
+  type,
+  bps,
+  fps,
+  durations,
+  paint,
+  signal,
+) {
+  signal.throwIfAborted();
+  if (
+    type === "video/webm" &&
+    globalThis.VideoEncoder?.isConfigSupported &&
+    globalThis.VideoFrame
+  ) {
+    const result = await webmSlides(canvas, bps, durations, paint, signal);
+    if (result) return result;
+    signal.throwIfAborted();
+  }
+  paint(0);
+  const stream = canvas.captureStream(fps);
+  let frame, hidden;
+  try {
+    return await capture(stream, type, bps, signal, (stop) => {
+      let start,
+        i = 0,
+        end = durations[0];
+      const tick = (now) => {
+        if (signal.aborted) return;
+        start ??= now;
+        while (now - start >= end) {
+          if (++i === durations.length) return stop();
+          end += durations[i];
+        }
+        try {
+          paint(i);
+          frame = requestAnimationFrame(tick);
+        } catch (e) {
+          stop(e);
+        }
+      };
+      hidden = () => {
+        if (document.hidden) {
+          cancelAnimationFrame(frame);
+          stop(Error("Keep this tab visible during export."));
+        }
+      };
+      document.addEventListener("visibilitychange", hidden);
+      if (document.hidden) hidden();
+      else frame = requestAnimationFrame(tick);
+    });
+  } finally {
+    if (hidden) document.removeEventListener("visibilitychange", hidden);
+    cancelAnimationFrame(frame);
+    stopTracks(stream);
+  }
 }
 
 export async function transcode(

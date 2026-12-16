@@ -2,12 +2,29 @@ import { diffLines, diffWordsWithSpace } from "diff";
 import { formatJSON } from "../core.js";
 import { utf8, unutf8, hex, fromHex, from64 } from "./crypto.js";
 
+// Keep balanced delimiters in paths and IPv6 addresses, but drop any layers
+// of enclosing prose or Markdown. Only scan for balance when needed.
+function trimLink(url) {
+  let end = url.length;
+  while (end && /[.,!?:;]/.test(url[end - 1])) end--;
+  if (!/[)\]}]/.test(url[end - 1])) return url.slice(0, end);
+  const excess = { ")": 0, "]": 0, "}": 0 };
+  const matching = { "(": ")", "[": "]", "{": "}" };
+  for (const c of url) {
+    if (c in excess) excess[c]++;
+    else if (c in matching) excess[matching[c]]--;
+  }
+  while (end && excess[url[end - 1]] > 0) {
+    excess[url[--end]]--;
+    while (end && /[.,!?:;]/.test(url[end - 1])) end--;
+  }
+  return url.slice(0, end);
+}
+
 export function links(text, mode) {
   const found = [];
   for (const m of text.matchAll(/https?:\/\/[^\s<>"'`]+/giu)) {
-    let url = m[0].replace(/[.,!?:;]+$/u, "");
-    if (url.endsWith(")") && url.split(")").length > url.split("(").length)
-      url = url.slice(0, -1);
+    const url = trimLink(m[0]);
     try {
       const parsed = new URL(url);
       found.push(mode === "Hosts" ? parsed.hostname : url);
@@ -124,6 +141,24 @@ export function differences(left, right, mode) {
     throw Error("These drafts differ too much. Compare shorter sections.");
   return changes;
 }
+export function formatDifferences(diff, mode) {
+  return diff
+    .map((part) => {
+      const prefix = part.added ? "+ " : part.removed ? "− " : "  ";
+      if (mode === "Words") return prefix + part.value;
+      // A line diff groups consecutive changes into one chunk. Mark every
+      // physical line and don't add extra blank lines between the chunks.
+      const body = part.value
+        .replace(/\n$/, "")
+        .replaceAll("\n", "\n" + prefix);
+      const missingNewline =
+        (part.added || part.removed) && !part.value.endsWith("\n");
+      return (
+        prefix + body + (missingNewline ? "\n\\ No newline at end of file" : "")
+      );
+    })
+    .join("\n");
+}
 function regexWorker() {
   self.onmessage = ({ data: [pattern, flags, text] }) => {
     try {
@@ -186,9 +221,7 @@ export function registerWriting(kit) {
         view.replaceChildren();
         if (!a.value && !b.value) return;
         const diff = differences(a.value, b.value, mode.value);
-        out.value = diff
-          .map((d) => (d.added ? "+ " : d.removed ? "− " : "  ") + d.value)
-          .join("\n");
+        out.value = formatDifferences(diff, mode.value);
         for (const d of diff)
           node(
             d.added ? "ins" : d.removed ? "del" : "span",
@@ -377,7 +410,8 @@ export function registerWriting(kit) {
             .join("\n");
           finish(
             data.found.length +
-              " matches shown. Offsets start at zero. Up to 1,000 results, 500 characters each.",
+              (data.found.length === 1 ? " match" : " matches") +
+              " shown. Offsets start at zero. Up to 1,000 results, 500 characters each.",
           );
         };
         timer = setTimeout(

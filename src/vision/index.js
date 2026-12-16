@@ -1,13 +1,16 @@
 import {
   checkDimensions,
   prepareLuma,
+  prepareRGB,
   enhancedImage,
   compareDetail,
 } from "./upscale.js";
+import { preserveGroup } from "./refine.js";
 import { verifyVision } from "./engine.js";
 import * as pin from "./pin.js";
 import { packLink } from "../packs.js";
-import { boxes, prepare, opacity, MASK } from "./inference.js";
+import { boxes, prepare, opacity } from "./inference.js";
+import { maxLink, profile } from "./max-pack.js";
 import { checkSize } from "../pictures/index.js";
 
 function encode(canvas) {
@@ -21,6 +24,15 @@ function encode(canvas) {
     ),
   );
 }
+// Transparent graphics often have several disconnected foreground objects.
+// Sample the untouched preview once before choosing the initial subject view.
+function transparentSource(canvas) {
+  const { width, height } = canvas;
+  const bytes = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+  let transparent = 0;
+  for (let i = 3; i < bytes.length; i += 4) if (bytes[i] < 16) transparent++;
+  return transparent > width * height * 0.02;
+}
 function cutout(ctx, scores, { center, softness, invert, mode, color }) {
   const { width, height } = ctx.canvas;
   const alpha = opacity(
@@ -29,9 +41,10 @@ function cutout(ctx, scores, { center, softness, invert, mode, color }) {
     softness * 2 * Math.min(center, 1 - center),
   );
   const mask = document.createElement("canvas");
-  mask.width = mask.height = MASK;
+  const side = Math.sqrt(scores.length);
+  mask.width = mask.height = side;
   const mat = mask.getContext("2d"),
-    image = mat.createImageData(MASK, MASK);
+    image = mat.createImageData(side, side);
   for (let i = 0; i < alpha.length; i++) {
     const a = invert ? 255 - alpha[i] : alpha[i];
     const k = i * 4;
@@ -137,7 +150,7 @@ export function registerVision(kit) {
       "Images",
       upscale ? "scaling" : detect ? "scan" : "image",
       upscale
-        ? "Enlarge a small photo 3× and compare detail."
+        ? "Enlarge a photo 2×, 3× or 4× and compare detail."
         : detect
           ? "Find everyday objects and export their locations."
           : "Cut out a subject or save a grayscale mask.",
@@ -147,11 +160,28 @@ export function registerVision(kit) {
             "image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp",
           );
         const note = (text, parent) => node("small", text, "file-hint", parent);
-        const setup = node("div");
-        setup.style.display = "grid";
-        setup.style.gap = "8px";
-        const local = location.protocol === "file:";
-        packLink(setup, pin, "vision");
+        const setup = node("div", "", "vision-setup");
+        const choices = node("div", "", "vision-choices", setup);
+        const max = maxLink(choices);
+        max.classList.add("vision-best");
+        node(
+          "small",
+          "Finer edges, larger models and 2× or 4× color enlargement.",
+          "",
+          max,
+        );
+        packLink(choices, pin, "vision");
+        const small = choices.lastElementChild;
+        small.firstChild.textContent =
+          "Download compact vision pack · " +
+          (pin.PACK_SIZE / 1024 ** 2).toFixed(1) +
+          " MiB";
+        node(
+          "small",
+          "Fast previews, 3× enlargement and lower memory use.",
+          "",
+          small,
+        );
         const pack = field(
           "Select the downloaded vision pack",
           "file",
@@ -160,19 +190,57 @@ export function registerVision(kit) {
         );
         pack.accept = ".pack";
         note(
-          (local
-            ? "The link opens online. Once saved, select the pack here even when offline. "
-            : "Download once and select the saved pack here. ") +
-            "All three vision tools use the verified pack until reload. Your pictures stay on this device.",
+          "Choose either pack once per tab. It works offline in all three tools. Only the download links need internet access.",
           setup,
         );
         const available = line();
-        node("span", "Vision pack verified.", "", available);
+        const packTitle = node("strong", "", "", available);
+        const options = line();
+        const quality = field(
+          "Quality",
+          upscale
+            ? ["Texture", "Natural", "Quick · 3×"]
+            : ["Maximum detail", "Balanced", "Quick"],
+          undefined,
+          options,
+        );
+        if (upscale) quality.selectedIndex = 1;
+        const scaleChoice = upscale
+          ? field("Output scale", ["4×", "2×"], undefined, options)
+          : null;
+        let preferredScale = 0;
+        if (scaleChoice)
+          scaleChoice.onchange = () => {
+            preferredScale = scaleChoice.selectedIndex;
+          };
+        const acceleration = field(
+          "Processing",
+          ["Automatic", "CPU only"],
+          undefined,
+          options,
+        );
+        const info = node("small", "", "file-hint");
+        const progress = node("progress");
+        progress.hidden = true;
+        progress.setAttribute("aria-label", "Local vision progress");
+        const stage = node("small", "", "file-hint");
+        stage.setAttribute("role", "status");
+        stage.hidden = true;
+        const level = () => (verified?.max ? quality.selectedIndex : 2);
+        const plan = () => {
+          const spec = profile(kind, level());
+          if (spec.max && scaleChoice?.selectedIndex === 1) spec.factor = 2;
+          return spec;
+        };
         const clearPack = button(
           "Forget pack",
           () => {
             verified = null;
             pack.value = "";
+            quality.selectedIndex = upscale ? 1 : 0;
+            if (scaleChoice) scaleChoice.selectedIndex = preferredScale = 0;
+            acceleration.selectedIndex = 0;
+            discardResult();
             showPack();
           },
           available,
@@ -181,18 +249,22 @@ export function registerVision(kit) {
         function showPack() {
           setup.hidden = !!verified;
           available.hidden = !verified;
+          packTitle.textContent = verified?.max
+            ? "Vision Max verified"
+            : "Compact vision pack verified";
+          options.hidden = !verified?.max;
+          info.hidden = !verified;
+          describeModel();
         }
-        showPack();
 
         let fileId = 0,
           packId = 0,
-          version = 0,
           pending,
           img,
           data,
           analysis;
         const actions = line();
-        button(
+        const run = button(
           upscale
             ? "Enlarge 3×"
             : detect
@@ -206,6 +278,7 @@ export function registerVision(kit) {
           () => {
             analysis?.stop();
             analysis = null;
+            resetActivity();
             cancel.hidden = true;
             status("Stopped.");
           },
@@ -235,15 +308,27 @@ export function registerVision(kit) {
         const mode = field(
           "Show",
           upscale
-            ? ["Full result", "Enhanced center", "Standard center"]
+            ? [
+                "Full result",
+                "Enhanced center",
+                "Standard center",
+                "Compare detail",
+              ]
             : detect
               ? ["Labels and boxes", "Boxes only"]
               : ["Transparent", "Solid fill", "Mask"],
           undefined,
           style,
         );
-        let color, keep, softness;
+        let color, keep, softness, framing, group;
         if (kind === "cutout") {
+          framing = field(
+            "Subject area",
+            ["Main subject", "Keep more"],
+            undefined,
+            style,
+          );
+          framing.parentElement.hidden = true;
           keep = field("Keep", ["Subject", "Background"], undefined, style);
           color = field("Fill", "color", "#f7f5ef", style);
           color.parentElement.hidden = true;
@@ -263,20 +348,45 @@ export function registerVision(kit) {
         const canvas = node("canvas", "", "pictures-canvas");
         canvas.hidden = true;
         canvas.setAttribute("aria-label", title + " preview");
+        let compare, divider, left, top;
+        if (upscale) {
+          compare = row();
+          compare.hidden = true;
+          divider = slider("Divider", 0, 100, 50, compare);
+          left = slider("Horizontal position", 0, 100, 50, compare);
+          top = slider("Vertical position", 0, 100, 50, compare);
+          const move = (event) => {
+            if (!data || mode.selectedIndex !== 3) return;
+            const box = canvas.getBoundingClientRect();
+            divider.value = Math.round(
+              (100 * (event.clientX - box.left)) / box.width,
+            );
+            divider.oninput();
+            draw(canvas);
+          };
+          canvas.onpointerdown = (event) => {
+            if (!data || mode.selectedIndex !== 3 || event.button !== 0) return;
+            canvas.setPointerCapture(event.pointerId);
+            move(event);
+          };
+          canvas.onpointermove = (event) => {
+            if (canvas.hasPointerCapture(event.pointerId)) move(event);
+          };
+        }
         const outputs = line();
         outputs.hidden = true;
-        button(
+        const saveImage = button(
           upscale ? "Download 3× PNG" : "Download PNG",
           async () => {
-            const token = version;
+            const scale = plan().factor;
             const full = document.createElement("canvas");
             try {
               if (!upscale) draw(full);
               const blob = await encode(upscale ? data : full);
-              if (here() && token === version)
+              if (here())
                 download(
                   upscale
-                    ? "upscaled-3x.png"
+                    ? "upscaled-" + scale + "x.png"
                     : detect
                       ? "objects.png"
                       : "cutout.png",
@@ -312,14 +422,14 @@ export function registerVision(kit) {
         }
         note(
           upscale
-            ? "ESPCN estimates brightness detail. The browser resizes color and transparency. Compare the center views for artifacts. The PNG always contains the full enhanced image."
+            ? "Use Compare detail to check for invented detail. The PNG keeps transparency and always contains the full enlargement."
             : detect
-              ? "YOLOX-Nano estimates up to 100 boxes across 80 object categories. Expect missed or incorrect labels. JSON uses original pixels measured from the top left."
-              : "U²-Netp estimates the main subject at 320 × 320. Inspect fine edges and hair. White on the mask marks what you keep.",
+              ? "Find up to 100 objects in 80 categories. Check the labels. JSON uses original pixels measured from the top left."
+              : "Inspect fine edges and hair. White on the mask marks what you keep.",
         );
         note(
           (upscale
-            ? "Choose a still image up to 1 megapixel and 1,600 px per side."
+            ? "Use up to 1 MP and 1,600 px per side at 3× or 4×. Vision Max at 2× accepts up to 4 MP and 3,200 px per side."
             : "Choose a still image up to 20 megapixels.") +
             " Exported PNGs omit original metadata, including credits.",
         );
@@ -329,7 +439,16 @@ export function registerVision(kit) {
         function draw(target) {
           if (!img) throw Error("Choose a photo first.");
           if (upscale && data) {
-            compareDetail(canvas, mode.selectedIndex, img, data);
+            const split = mode.selectedIndex === 3;
+            compare.hidden = !split;
+            canvas.style.cursor = split ? "ew-resize" : "";
+            compareDetail(canvas, mode.selectedIndex, img, data, {
+              x: +left.value,
+              y: +top.value,
+              split: +divider.value,
+            });
+            left.parentElement.hidden = data.width <= canvas.width;
+            top.parentElement.hidden = data.height <= canvas.height;
             caption.textContent =
               img.width +
               " × " +
@@ -338,7 +457,10 @@ export function registerVision(kit) {
               data.width +
               " × " +
               data.height +
-              " px";
+              " px" +
+              (split
+                ? " · Standard on the left, enhanced on the right. Drag to compare."
+                : "");
             controls.hidden = outputs.hidden = canvas.hidden = false;
             return;
           }
@@ -364,7 +486,7 @@ export function registerVision(kit) {
                   items.slice(0, 8).map(describe).join(", ")
                 : " · Nothing above this threshold.";
             } else {
-              cutout(ctx, data, {
+              cutout(ctx, group && framing.selectedIndex === 1 ? group : data, {
                 mode: mode.value,
                 color: color.value,
                 center: +cutoff.value / 100,
@@ -380,32 +502,117 @@ export function registerVision(kit) {
           }
         }
         controls.oninput = () => {
-          version++;
           clearTimeout(pending);
-          pending = setTimeout(() => {
+          const update = () => {
             if (!here() || !img || !data) return;
             try {
               draw(canvas);
             } catch (e) {
               status(e.message, true);
             }
-          }, 35);
+          };
+          if (upscale) update();
+          else pending = setTimeout(update, 35);
         };
+        function describeModel() {
+          if (upscale) {
+            const large =
+              !!img &&
+              (Math.max(img.width, img.height) > 1600 ||
+                img.width * img.height > 1_000_000);
+            quality.options[2].disabled = scaleChoice.options[0].disabled =
+              large;
+            if (large) {
+              if (quality.selectedIndex === 2) quality.selectedIndex = 1;
+              scaleChoice.selectedIndex = 1;
+            } else scaleChoice.selectedIndex = preferredScale;
+            for (const [i, n] of [4, 2].entries()) {
+              scaleChoice.options[i].textContent =
+                n +
+                "×" +
+                (large && n === 4
+                  ? " · exceeds limit"
+                  : img
+                    ? " · " + img.width * n + " × " + img.height * n
+                    : "");
+            }
+          }
+          const { name, max, size, factor } = plan();
+          info.textContent =
+            name +
+            " · " +
+            (upscale
+              ? factor + "× enlargement"
+              : size + " × " + size + " input") +
+            (max
+              ? upscale && quality.selectedIndex === 0
+                ? " · Texture can be slow. Use Natural for faster results."
+                : " · Runs locally. Large images can take several minutes."
+              : "");
+          acceleration.parentElement.hidden = !max;
+          if (upscale) {
+            scaleChoice.parentElement.hidden = !max;
+            if (img && !max && quality.options[2].disabled)
+              info.textContent =
+                "This picture needs the 2× option in Vision Max. Choose Forget pack to switch.";
+            run.textContent = "Enlarge " + factor + "×";
+            saveImage.textContent = "Download " + factor + "× PNG";
+          }
+          if (softness) {
+            softness.value = max ? 100 : 60;
+            softness.oninput();
+          }
+        }
+        function activity(message, done, total) {
+          stage.hidden = progress.hidden = false;
+          stage.textContent = message;
+          if (total) {
+            progress.max = total;
+            progress.value = done;
+          } else progress.removeAttribute("value");
+        }
+        function resetActivity() {
+          progress.hidden = stage.hidden = cancel.hidden = true;
+          clearPack.disabled = quality.disabled = acceleration.disabled = false;
+          if (scaleChoice) scaleChoice.disabled = false;
+        }
+        function discardResult() {
+          clearTimeout(pending);
+          if (upscale && data) data.width = 0;
+          data = group = null;
+          if (upscale) {
+            compare.hidden = true;
+            canvas.style.cursor = "";
+            for (const el of [divider, left, top]) {
+              el.value = 50;
+              el.oninput();
+            }
+          }
+          if (framing) framing.parentElement.hidden = true;
+          mode.selectedIndex = 0;
+          if (color) color.parentElement.hidden = true;
+          controls.hidden = outputs.hidden = true;
+          actions.hidden = false;
+          status();
+          if (img) draw(canvas);
+        }
+        options.onchange = () => {
+          discardResult();
+          describeModel();
+        };
+        showPack();
         function clear() {
           fileId++;
-          version++;
           clearTimeout(pending);
+          if (analysis) resetActivity();
           analysis?.stop();
-          if (upscale && data) data.width = 0;
-          analysis = data = null;
+          analysis = null;
           img?.close?.();
           img = null;
+          discardResult();
+          if (upscale) describeModel();
           canvas.width = 0;
-          canvas.hidden =
-            controls.hidden =
-            outputs.hidden =
-            cancel.hidden =
-              true;
+          canvas.hidden = true;
           caption.textContent = "";
         }
         onClose(() => {
@@ -425,8 +632,10 @@ export function registerVision(kit) {
               return;
             }
             img = bitmap;
-            if (upscale) checkDimensions(img.width, img.height);
-            else checkSize(img.width, img.height);
+            if (upscale) {
+              checkDimensions(img.width, img.height, 2);
+              describeModel();
+            } else checkSize(img.width, img.height);
             draw(canvas);
           } catch (e) {
             if (here() && fileId === token) {
@@ -443,68 +652,134 @@ export function registerVision(kit) {
         pack.onchange = async () => {
           const file = pack.files[0],
             token = ++packId;
-          if (!file) return;
-          status("Checking the vision pack…");
+          const owned = () => here() && packId === token;
+          if (!file) {
+            resetActivity();
+            run.disabled = false;
+            return;
+          }
+          run.disabled = true;
+          status();
+          activity("Checking the vision pack…");
           try {
-            const factory = await verifyVision(file);
-            if (here() && token === packId) {
+            const factory = await verifyVision(
+              file,
+              (n, total) => {
+                if (owned())
+                  activity(
+                    "Checking Vision Max · " +
+                      Math.round((n * 100) / total) +
+                      "%",
+                    n,
+                    total,
+                  );
+              },
+              owned,
+            );
+            if (owned()) {
               verified = factory;
               showPack();
               status("Ready for local analysis.");
             }
           } catch (e) {
-            if (here() && packId === token) {
+            if (owned()) {
               pack.value = "";
               status(e.message, true);
+            }
+          } finally {
+            if (owned()) {
+              run.disabled = false;
+              resetActivity();
             }
           }
         };
         async function analyze() {
           if (!img) throw Error("Choose a photo first.");
-          if (!verified) throw Error("Select the verified vision pack first.");
-          if (data) {
-            draw(canvas);
-            status("Use the controls to adjust this result.");
-            return;
-          }
-          status("Running the model on this device…");
-          const current = (analysis = verified(
+          if (!verified) throw Error("Select a downloaded vision pack first.");
+          const spec = plan();
+          const image = upscale
+            ? spec.max
+              ? prepareRGB(img, spec.factor)
+              : prepareLuma(img)
+            : prepare(img, detect, spec.size);
+          let processor = "";
+          let current = (analysis = verified(
             kind,
-            upscale ? prepareLuma(img) : prepare(img, detect),
-            (done, total) => {
-              if (analysis === current && here())
-                status("Enhancing tile " + done + " of " + total + "…");
+            image,
+            (done, total, backend) => {
+              if (!here() || current !== analysis) return;
+              if (backend === "retry") {
+                activity(
+                  "Graphics acceleration was unavailable. Retrying on the CPU…",
+                );
+                return;
+              }
+              processor = backend;
+              activity(
+                spec.name +
+                  " · " +
+                  processor +
+                  (total
+                    ? " · Tile " + done + " of " + total
+                    : " · Analyzing…"),
+                done,
+                total,
+              );
             },
+            { level: spec.level, cpu: acceleration.selectedIndex === 1 },
           ));
+          activity("Loading " + spec.name + "…");
           cancel.hidden = false;
-          clearPack.disabled = true;
+          clearPack.disabled = quality.disabled = acceleration.disabled = true;
+          if (scaleChoice) scaleChoice.disabled = true;
           try {
             const values = await current.output;
+            if (!here() || current !== analysis) return;
+            let comparison = "";
+            if (kind === "cutout" && spec.level === 0) {
+              activity("Checking for missing details…");
+              try {
+                current = analysis = verified(
+                  kind,
+                  prepare(img, false, profile(kind, 2).size),
+                );
+                const second = await current.output;
+                if (!here() || current !== analysis) return;
+                group = preserveGroup(values, second);
+                framing.selectedIndex = transparentSource(canvas) ? 1 : 0;
+                framing.parentElement.hidden = false;
+                comparison =
+                  " Compare Main subject and Keep more under Subject area.";
+              } catch {
+                if (!here() || current !== analysis) return;
+                comparison = " Only the main subject pass was available.";
+              }
+            }
             if (here() && analysis === current) {
               data = upscale
-                ? enhancedImage(img, values)
+                ? enhancedImage(img, values, spec.factor)
                 : detect
-                  ? boxes(values, img.width, img.height)
+                  ? boxes(values, img.width, img.height, spec.size)
                   : values;
               draw(canvas);
-              status();
+              actions.hidden = true;
+              status(spec.name + " · " + processor + " · Done." + comparison);
             }
           } catch (e) {
             if (here() && analysis === current) throw e;
           } finally {
             if (analysis === current) {
-              cancel.hidden = true;
+              resetActivity();
               analysis = null;
             }
-            clearPack.disabled = false;
           }
         }
       },
       upscale
-        ? "AI image upscaler upscale enlarge enhance super resolution 3x photo ESPCN"
+        ? "AI image upscaler upscale enlarge enhance super resolution 2x 3x 4x photo ESPCN vision max Real ESRGAN"
         : detect
-          ? "object detector identify image detection labels bounding boxes yolo local machine learning"
-          : "AI background remover remove background transparent image mask cutout segment subject foreground local machine learning",
+          ? "object detector identify image detection labels bounding boxes yolo local machine learning vision max"
+          : "AI background remover remove background transparent image mask cutout segment subject foreground local machine learning vision max BiRefNet",
     );
   }
 }

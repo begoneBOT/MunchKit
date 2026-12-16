@@ -1,23 +1,35 @@
 import * as pin from "./pin.js";
 import { verifiedBytes } from "../packs.js";
 import { unzipSync } from "fflate";
-import { SIDE, MASK } from "./inference.js";
+import { detectionCount } from "./inference.js";
 import { checkDimensions, enhanceTiles } from "./upscale.js";
+import { enhanceRGB } from "./detail.js";
+import { fitSource, refineMatte } from "./refine.js";
+import { openMax, MAX_SIZE, profile } from "./max-pack.js";
 
-// This function runs inside a short-lived classic worker, alongside the
-// authenticated ORT module. No external imports or WASM fetches are needed.
-function workerBody(ort, upscale) {
+// Serialized alongside the authenticated runtime in a disposable, local worker.
+// The model stays a file slice until this worker is ready to run.
+function workerBody(ort, upscale, correct) {
   self.onmessage = async ({ data }) => {
+    let session;
     try {
-      const { wasm, model, input, size } = data;
+      const { wasm, input, size, gpu, cutout, model } = data;
+      if (gpu) {
+        const adapter = await self.navigator.gpu?.requestAdapter();
+        if (!adapter || adapter.info?.isFallbackAdapter) throw Error("No GPU.");
+      }
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
       ort.env.wasm.wasmBinary = wasm;
       ort.env.logLevel = "error";
-      const session = await ort.InferenceSession.create(model, {
-        executionProviders: ["wasm"],
+      session = await ort.InferenceSession.create(model, {
+        executionProviders: [gpu ? "webgpu" : "wasm"],
         logSeverityLevel: 3,
+        ...(data.max && !gpu
+          ? { enableCpuMemArena: false, enableMemPattern: false }
+          : {}),
       });
+      self.postMessage({ ready: true });
       let values;
       if (!size) {
         values = await upscale(ort, session, data, (done, total) =>
@@ -35,92 +47,179 @@ function workerBody(ort, upscale) {
         const output = session.outputNames[0];
         const result = await session.run(feeds, [output]);
         values = result[output].data.slice();
+        if (!values.every(Number.isFinite))
+          throw Error("Invalid model output.");
+        // BiRefNet emits logits, whereas the compact model emits probabilities.
+        if (cutout && data.max)
+          for (let i = 0; i < values.length; i++)
+            values[i] = 1 / (1 + Math.exp(-values[i]));
       }
       await session.release();
+      if (correct)
+        correct(values, input, size || data.width, data.height, data.factor);
       self.postMessage({ values }, [values.buffer]);
     } catch {
-      self.postMessage({
-        failure:
-          "Local inference could not run. Use a current browser with WebAssembly SIMD support.",
-      });
+      self.postMessage({ failure: true });
     }
   };
 }
 
-function start(verified, mode, { input, size, width, height }, progress) {
-  const detect = mode === "detect",
-    scale = mode === "upscale";
-  if (scale) checkDimensions(width, height);
+function start(pack, kind, image, progress, { level = 2, cpu = false } = {}) {
+  const spec = profile(kind, level);
+  const { size, width, height, input } = image;
+  const scale = kind === "upscale",
+    detect = kind === "detect";
+  const factor = image.factor ?? spec.factor;
+  if (scale) {
+    if (spec.max ? ![2, 4].includes(factor) : factor !== 3)
+      throw Error("Invalid enlargement scale.");
+    checkDimensions(width, height, factor);
+  }
   if (
-    scale
-      ? size !== undefined || input.length !== width * height
-      : (!detect && mode !== "cutout") ||
-        size !== (detect ? SIDE : MASK) ||
-        input.length !== size * size * 3
+    (spec.max && !pack.slice) ||
+    size !== spec.size ||
+    input.length !==
+      (scale ? width * height * (spec.max ? 4 : 1) : 3 * size * size)
   )
     throw Error("Invalid model input.");
-  const filename = scale
-    ? "super-resolution-10.onnx"
-    : detect
-      ? "yolox_nano.onnx"
-      : "u2netp.onnx";
   const expected = scale
-    ? width * height * 9
+    ? width * height * (spec.max ? 3 * factor * factor : 9)
     : detect
-      ? 3549 * 85
-      : MASK * MASK;
-  const entries = unzipSync(verified, {
-    filter: ({ name }) =>
-      name === filename ||
-      name === "ort.worker.js" ||
-      name === "ort-wasm-simd-threaded.wasm",
-  });
-  const wasm = entries["ort-wasm-simd-threaded.wasm"],
-    model = entries[filename];
-  const source = URL.createObjectURL(
-    new Blob(
-      [
-        entries["ort.worker.js"],
-        "\n;(",
-        workerBody.toString(),
-        ")(MunchVisionORT,",
-        enhanceTiles.toString(),
-        ");",
-      ],
-      { type: "text/javascript" },
-    ),
-  );
-  let worker, timer, stop;
-  function cleanup() {
+      ? detectionCount(size) * 85
+      : size * size;
+  const { filename } = spec;
+  let timer,
+    worker,
+    source,
+    stop,
+    stopped = false;
+  const cleanup = () => {
     clearTimeout(timer);
     worker?.terminate();
-    URL.revokeObjectURL(source);
-  }
+    if (source) URL.revokeObjectURL(source);
+    worker = source = null;
+  };
   const output = new Promise((resolve, reject) => {
-    stop = () => reject(Error("Analysis stopped."));
-    timer = setTimeout(() => reject(Error("Local analysis timed out.")), 90000);
-    worker = new Worker(source);
-    worker.onerror = () =>
-      reject(Error("Could not open the local vision worker."));
-    worker.onmessageerror = () =>
-      reject(Error("Could not read the analysis results."));
-    worker.onmessage = ({ data }) => {
-      if (data.failure) reject(Error(data.failure));
-      else if (data.done) progress?.(data.done, data.total);
-      else if (data.values?.length !== expected)
-        reject(Error("Unexpected model output."));
-      else resolve(data.values);
+    stop = () => {
+      stopped = true;
+      cleanup();
+      reject(Error("Analysis stopped."));
     };
-    worker.postMessage({ wasm, model, input, size, width, height }, [
-      wasm.buffer,
-      model.buffer,
-      input.buffer,
-    ]);
+    async function run(gpu) {
+      if (stopped) return;
+      let instance;
+      const failed = () => {
+        if (worker !== instance || stopped) return;
+        cleanup();
+        if (gpu) {
+          progress?.(0, 0, "retry");
+          run(false);
+        } else
+          reject(
+            Error(
+              "The model could not finish on this device. Close other tabs or choose a lighter quality setting.",
+            ),
+          );
+      };
+      const resetTimer = () => {
+        clearTimeout(timer);
+        timer = setTimeout(failed, spec.max ? 240000 : 90000);
+      };
+      try {
+        const entries = gpu
+          ? null
+          : unzipSync(pack.compact, {
+              filter: ({ name }) =>
+                name === "ort.worker.js" ||
+                name === "ort-wasm-simd-threaded.wasm" ||
+                name === filename,
+            });
+        const wasm = gpu ? pack.wasm : entries["ort-wasm-simd-threaded.wasm"];
+        // WebKit can verify a local file here but fail to read its slices in a
+        // worker. Read only the chosen model asynchronously, then transfer its
+        // buffer without copying it. A GPU retry gets a fresh transfer.
+        let model;
+        if (spec.max) {
+          try {
+            model = new Uint8Array(await pack.slice(filename).arrayBuffer());
+          } catch {
+            if (!stopped)
+              reject(
+                Error(
+                  "The vision pack is no longer readable. Choose Forget pack and select the file again.",
+                ),
+              );
+            return;
+          }
+          if (stopped) return;
+        } else model = entries[filename];
+        source = URL.createObjectURL(
+          new Blob(
+            [
+              gpu ? pack.script : entries["ort.worker.js"],
+              "\n;(",
+              workerBody.toString(),
+              ")(MunchVisionORT,",
+              (spec.max ? enhanceRGB : enhanceTiles).toString(),
+              ",",
+              !spec.max || detect
+                ? "null"
+                : (scale ? fitSource : refineMatte).toString(),
+              ");",
+            ],
+            { type: "text/javascript" },
+          ),
+        );
+        instance = worker = new Worker(source);
+        worker.onerror = worker.onmessageerror = failed;
+        worker.onmessage = ({ data }) => {
+          if (worker !== instance || stopped) return;
+          if (data.failure) return failed();
+          if (data.ready || data.done) {
+            resetTimer();
+            progress?.(data.done || 0, data.total || 0, gpu ? "GPU" : "CPU");
+          } else if (data.values?.length !== expected) failed();
+          else resolve(data.values);
+        };
+        resetTimer();
+        // Retain input for a possible GPU retry. Never detach cached runtime bytes.
+        worker.postMessage(
+          {
+            wasm,
+            model,
+            ...image,
+            gpu,
+            cutout: kind === "cutout",
+            max: spec.max,
+          },
+          spec.max ? [model.buffer] : [],
+        );
+      } catch (e) {
+        cleanup();
+        if (gpu) run(false);
+        else reject(e);
+      }
+    }
+    run(Boolean(spec.max && !cpu && globalThis.navigator?.gpu));
   }).finally(cleanup);
   return { output, stop };
 }
 
-export async function verifyVision(file) {
-  const bytes = await verifiedBytes(file, pin);
-  return (mode, image, progress) => start(bytes, mode, image, progress);
+export async function verifyVision(file, progress, active) {
+  const max = file?.size === MAX_SIZE;
+  if (
+    !max &&
+    file?.size !== pin.PACK_SIZE &&
+    /Vision-Max/i.test(file?.name || "")
+  )
+    throw Error(
+      "This Vision Max file did not pass verification. Wait for the download to finish or download a fresh copy.",
+    );
+  const pack = max
+    ? await openMax(file, progress, active)
+    : { compact: await verifiedBytes(file, pin) };
+  const analyze = (mode, image, progress, options) =>
+    start(pack, mode, image, progress, options);
+  analyze.max = max;
+  return analyze;
 }

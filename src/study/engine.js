@@ -35,6 +35,12 @@ function delimiterFor(text) {
   return spaced || (colon && !comma) ? "::" : ",";
 }
 
+export function isColumnHeading(front, back) {
+  return ["term,definition", "question,answer", "front,back"].includes(
+    (front.trim() + "," + back.trim()).toLowerCase(),
+  );
+}
+
 export function parsePairs(text) {
   check(
     typeof text === "string" && text.length <= 8 * MiB,
@@ -58,13 +64,7 @@ export function parsePairs(text) {
           ". Separate them with a tab, comma or ::.",
       );
       const [front, back] = data.map((value) => value.trim());
-      if (
-        !cards.length &&
-        !header &&
-        ["term,definition", "question,answer", "front,back"].includes(
-          (front + "," + back).toLowerCase(),
-        )
-      ) {
+      if (!cards.length && !header && isColumnHeading(front, back)) {
         header = true;
         return;
       }

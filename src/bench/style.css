@@ -105,12 +105,12 @@
 }
 @media (max-width: 720px) {
   #collections {
-    flex-wrap: nowrap;
-    overflow: auto;
-    padding: 5px 0;
+    /* Keep each category visible when the desktop window is tiled or zoomed. */
+    gap: 6px;
     margin-bottom: 12px;
   }
   #collections button {
+    padding: 6px 9px;
     white-space: nowrap;
   }
 }

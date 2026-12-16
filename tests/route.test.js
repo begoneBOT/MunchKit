@@ -171,3 +171,18 @@ test("Legacy video suggestions check both the signature and the file extension",
     assert.ok(!(await pick(name, data)).includes("AVI and WMV to MP4"));
   }
 });
+
+test("AVI only offers native re-encoding when supported, alongside the legacy decoder", async () => {
+  const video = new File(["RIFF0123AVI "], "clip.avi");
+  for (const supported of [false, true]) {
+    const { names } = await suggest([video], () => supported);
+    assert.equal(names[0], "AVI and WMV to MP4");
+    assert.equal(names.includes("Convert video"), supported);
+    assert.equal(names.includes("Video editor"), supported);
+  }
+  const fake = new File(["RIFF0123AVI "], "clip.mp4");
+  assert.equal(
+    (await suggest([fake], () => true)).names.includes("Convert video"),
+    false,
+  );
+});

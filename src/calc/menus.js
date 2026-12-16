@@ -277,6 +277,10 @@ function memory(host, ctx) {
     button(clear, "Clear variables", () => {
       s.variables = {};
       s.ans = 0;
+      delete s.result;
+      // Refresh the underlying screen too. Apps capture Ans and the variable
+      // map when opened, and the home screen keeps a displayed answer.
+      open(ctx.page);
       open("Memory");
       message("Variables and Ans cleared.");
     });
