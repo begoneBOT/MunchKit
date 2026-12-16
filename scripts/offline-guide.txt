@@ -1,0 +1,36 @@
+MunchKit · Desktop edition
+
+Extract the folder and open MunchKit.html in your desktop browser.
+Press / to search. Choose a tool and drop in a file or select it.
+If a download does not start, keep the tool open and choose Save again.
+Some media formats depend on the browser.
+
+Study
+MunchRecall stores work in this browser. Keep a portable backup with Save set.
+To move between the offline file and either website, use New set → Open file.
+An offline copy of the app does not contain your study work.
+
+Calculator
+Search for MunchCalc, then choose Handheld or Wide. Press Y= to enter an
+equation and Graph to plot it. Choose Split for a matching table. Use Apps
+for the spreadsheet and other tools. The ? button opens a key guide.
+Use 2nd, +, Save memory before reloading. Export history and programs separately.
+
+Optional files
+Select the appropriate file inside the tool when prompted.
+
+MunchKit-OCR.pack                English and Hindi text recognition
+MunchKit-Vision.pack             Compact image models
+MunchKit-Voice.pack              Speech transcription
+MunchKit-Narration.pack          English narration
+munchkit-legacy-video-v1.zip     Legacy video decoding. Keep the ZIP intact.
+
+Vision Max is a separate 738 MiB download. Keep the .pack file intact.
+https://github.com/begoneBOT/MunchKit/releases/tag/vision-max-v1
+Open Background remover, Object detector or Upscale image. Choose a picture
+and select the pack. Select it once per tab. Use Compare detail when enlarging.
+
+See README.md for limits, credits.txt and licenses/ for third-party terms,
+and LICENSE for the app license. The remaining ZIPs contain library sources.
+Developer commands in the README use the full source repository.
+https://github.com/begoneBOT/MunchKit

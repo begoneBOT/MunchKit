@@ -26,20 +26,32 @@ try {
     resolve(dir, "node_modules"),
     "junction",
   );
-  execFileSync(process.execPath, ["build.js"], {
-    cwd: dir,
-    env: {
-      ...process.env,
-      MUNCHKIT_SUPABASE_REF: "abcdefghijklmnopqrst",
-      MUNCHKIT_SUPABASE_PUBLISHABLE_KEY:
-        "sb_publishable_example_for_test_only_1234",
+  const portfolio = process.env.MK_PHONE_SITE === "portfolio";
+  execFileSync(
+    process.execPath,
+    portfolio ? ["build.js", "--portfolio"] : ["build.js"],
+    {
+      cwd: dir,
+      env: {
+        ...process.env,
+        MUNCHKIT_SUPABASE_REF: "abcdefghijklmnopqrst",
+        MUNCHKIT_SUPABASE_PUBLISHABLE_KEY:
+          "sb_publishable_example_for_test_only_1234",
+      },
     },
-  });
+  );
   const source = await readFile(resolve(dir, "docs/index.html"));
+  assert.ok(
+    (await readFile(resolve(dir, "docs/credits.txt"))).equals(
+      await readFile(resolve("docs/credits.txt")),
+    ),
+    "The phone build must preserve the guest build's dependency notices",
+  );
   assert.ok(source.includes("abcdefghijklmnopqrst.supabase.co"));
-  const site = process.env.MK_PHONE_SITE === "portfolio"
+  const site = portfolio
     ? "https://munchai.com/kit/"
     : "https://begonebot.github.io/MunchKit/";
+  assert.ok(source.includes('property="og:url" content="' + site + '"'));
   const origin = "https://abcdefghijklmnopqrst.supabase.co";
   const url = pathToFileURL(resolve(dir, "docs/index.html")).href;
   const user = {

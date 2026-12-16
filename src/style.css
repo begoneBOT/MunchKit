@@ -242,6 +242,8 @@ footer {
   width: auto;
 }
 #shelf {
+  /* Use measured rows throughout. Estimating offscreen card heights can
+     move the next star or footer button during a click after filtering. */
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
@@ -249,10 +251,6 @@ footer {
   align-content: start;
 }
 .card {
-  /* Keep offscreen work out of search layout. Remember measured card heights
-     so scrolling back to an already visited row stays stable. */
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 175px;
   border: 1px solid var(--line);
   background: var(--paper);
   border-radius: 18px;
@@ -261,11 +259,6 @@ footer {
   transition:
     transform 0.15s,
     border-color 0.15s;
-}
-/* Removing a favorite shortens the grid. Keep real row heights here so
-   WebKit doesn't move the next star between pointer down and release. */
-main:has([data-tab="1"][aria-pressed="true"]) .card {
-  content-visibility: visible;
 }
 .card:hover {
   transform: translateY(-3px);
@@ -357,7 +350,10 @@ main:has([data-tab="1"][aria-pressed="true"]) .card {
 footer {
   border-top: 1px solid var(--line);
   margin: 40px 0 0;
-  padding: 23px 0 35px;
+  padding: 12px 0 24px;
+}
+#about {
+  min-height: 44px;
 }
 dialog {
   padding: 0;

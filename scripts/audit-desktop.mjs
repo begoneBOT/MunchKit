@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import catalog from "../tests/catalog.json" with { type: "json" };
+import { checkControls } from "./audit-controls.mjs";
 
 const browsers = (
   process.env.MK_BROWSERS ||
@@ -106,11 +107,21 @@ for (const engine of browsers) {
   }
   assert.deepEqual(rows.map((r) => r.tool).sort(), expected);
   const tools = rows.filter((r) => r.tool !== "Home");
+  const events = suites
+    .filter((suite) => suite !== "layout")
+    .flatMap((suite) =>
+      readFileSync(join(dir, engine + "-" + suite + ".trace"), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+    );
+  const controls = checkControls(events, catalog);
   const count = tools.reduce((n, r) => n + (r.downloads ?? r.files.length), 0);
   const summary = {
     engine,
     sha256,
     tools: tools.length,
+    controls,
     downloads: count,
     layout: measured,
     results: rows,

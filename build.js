@@ -18,6 +18,9 @@ const out = await build({
   minify: true,
   write: false,
   metafile: true,
+  // Keep input paths rooted at node_modules even when a test build shares
+  // an install through a symlink. The notice collector below uses those paths.
+  preserveSymlinks: true,
   legalComments: "inline",
   target: "es2022",
 });
@@ -186,7 +189,13 @@ notices =
     .replace(/[ \t]+$/gm, "")
     .trimEnd() + "\n";
 write("docs/credits.txt", notices);
+// Keep the two hosts' shared links independent.
+const portfolio = process.argv.includes("--portfolio");
+const site = portfolio
+  ? "https://munchai.com/kit/"
+  : "https://begonebot.github.io/MunchKit/";
 const html = phonePage(read("src/page.html", "utf8"), phone)
+  .replaceAll("__PUBLIC_SITE__", site)
   .replace("<!--PACKS-->", () => packs.join("\n"))
   .replace("/*CSS*/", () => css)
   .replace("<!--ART-->", () => read("src/box.svg", "utf8"))
@@ -197,8 +206,11 @@ const html = phonePage(read("src/page.html", "utf8"), phone)
       .replaceAll("` \n`", "`\\x20\n`")
       .replace(/<\/script/gi, "<\\/script"),
   )
-  .replace("<!--LICENSES-->", () =>
-    notices.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
-  );
+  .replace("<!--LICENSES-->", () => {
+    const text = notices.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+    // Cloudflare otherwise rewrites public addresses in upstream notices
+    // and adds an external decoder that the offline policy blocks.
+    return portfolio ? "<!--email_off-->" + text + "<!--/email_off-->" : text;
+  });
 write("docs/index.html", html);
 console.log(html.length, "characters");

@@ -1,6 +1,6 @@
 # MunchKit
 
-[Open MunchKit](https://begonebot.github.io/MunchKit/) · [Download the HTML file](https://github.com/begoneBOT/MunchKit/raw/refs/heads/main/docs/index.html)
+[Open MunchKit](https://munchai.com/kit/) · [GitHub Pages](https://begonebot.github.io/MunchKit/) · [Download the HTML file](https://github.com/begoneBOT/MunchKit/releases/download/desktop-v1/MunchKit.html) · [Offline ZIP with five optional packs](https://github.com/begoneBOT/MunchKit/releases/download/desktop-v1/MunchKit-191-offline.zip)
 
 A personal desktop toolbox by Munch. The main app is one HTML file. Optional model and decoder packs are separate downloads. Search with **/**, press **Enter** to open the first match, or star the tools you use most.
 
@@ -33,6 +33,8 @@ Choose **Developer → Syscall table**. Search by name, decimal or hexadecimal. 
 Inspired by [W3Challs](https://syscalls.w3challs.com/?arch=mips_o32). The 436 entries in `src/o32.json` use the [Linux O32 table](https://github.com/torvalds/linux/blob/v6.12/arch/mips/kernel/syscalls/syscall_o32.tbl) and [4000 base](https://github.com/torvalds/linux/blob/v6.12/arch/mips/include/uapi/asm/unistd.h). The generic [declarations](https://github.com/torvalds/linux/blob/v6.12/include/linux/syscalls.h) supply simplified argument hints where one matching prototype exists. These can differ from userspace wrapper arguments. Mapped handlers may depend on kernel configuration.
 
 ## Use offline
+
+For the [desktop v1 release](https://github.com/begoneBOT/MunchKit/releases/tag/desktop-v1), open `MunchKit.html` directly or extract the offline ZIP first. The ZIP includes the OCR, compact vision, voice, narration and legacy video packs. Vision Max is a separate download.
 
 Choose **Offline use & credits → Save offline copy**. Open the downloaded HTML in a current desktop browser. The copy contains the app, fonts and credits. It excludes your files, preferences and study history. Export your sets separately before switching browser profiles. You can also open `docs/index.html` directly.
 
@@ -176,7 +178,7 @@ Switch between passwords and passphrases. Adjust character groups, minimum count
 
 ## Privacy and limits
 
-The hosted page loads from GitHub Pages. Optional downloads and external reference links open only when you choose them. Every tool works without an account. Tools process files in the tab, with no tracking, cloud inference or file uploads. Theme, favorites and recent tool names use browser storage when available. Files you export and text you copy are under your control.
+GitHub Pages serves the public app and the portfolio mirror. Each address has a separate local study library. To move a set with its progress, use **Save set** at the first address and **New set → Open file** at the second. Optional downloads and external reference links open only when you choose them. Every tool works without an account. Tools process files in the tab, with no tracking, cloud inference or file uploads. Theme, favorites and recent tool names use browser storage when available. Files you export and text you copy are under your control.
 
 Phone sign-in is off by default. On a configured hosted build, **Sign in → Send code** shares your number with Supabase and its SMS provider to find or create an account and text a code. **Verify and sign in** sends the code to Supabase. The app checks that the returned session belongs to the confirmed number. Signing in does not sync files or progress. MunchKit keeps the session in memory until expiry, reload or sign-out. **Account → Sign out** also requests [revocation of the current session](https://supabase.com/docs/guides/auth/signout). It leaves other sessions and local work alone.
 
@@ -198,9 +200,13 @@ npm test
 
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
+After a guest build, run `node scripts/package-offline.mjs MunchKit-191-offline.zip` to create a new desktop bundle. The packager checks the local documentation links, adds a SHA-256 manifest and reads back every archived file before writing the ZIP.
+
+The checked-in [link preview](docs/munchkit.png) is for apps that display shared links. Opening MunchKit does not request the image. Run `node scripts/render-share.mjs` with desktop Chrome installed to refresh it after branding or catalog changes. Run `node build.js --portfolio` in a separate build directory for the portfolio mirror. This sets the two Open Graph addresses and wraps the published notices in [Cloudflare’s email protection exception](https://developers.cloudflare.com/waf/tools/scrape-shield/email-address-obfuscation/). That keeps the original credit text intact without an external decoding script. The default build uses GitHub Pages.
+
 Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Install additional engines with `npx playwright-core install webkit firefox`. Use `MK_BROWSERS=chromium,webkit,firefox npm run test:browser` for all three. Tests use disposable browser contexts and synthetic files. They open every tool, check the calculator’s 50 keys at 15 desktop sizes in Wide and 10 in Handheld, exercise all 12 apps, switch screens during a PNG save, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input.
 
-For the full desktop check, run `npm run audit:desktop`. It writes a separate temporary report directory and verifies one workflow record for each catalog entry, plus the home screen and a resize test in nine window sizes. Use `MK_BROWSERS=chromium,webkit,firefox` to run it in all three engines. Input devices, speech, clipboard and print dialogs use isolated fixtures. Exports use the browsers’ actual file downloads. Test the large optional pack separately with `npm run audit:vision -- /path/to/MunchKit-Vision-Max.pack`. Set `AUDIT_ALL_LEVELS=1` to exercise every model or `AUDIT_CPU=1` for the CPU path. On a WebGPU desktop, `AUDIT_RECOVERY=1` also checks a one-byte change to a test copy and recovery from a simulated graphics failure.
+For the full desktop check, run `npm run audit:desktop`. It writes a separate temporary report directory and verifies one workflow record for each catalog entry, plus the home screen and a resize test in nine window sizes. Use `MK_BROWSERS=chromium,webkit,firefox` to run it in all three engines. The check also compares the visible button labels and summaries observed in each tool with trusted clicks. It treats a study set’s progress as changing text and checks opening the current set separately from switching sets. Randomized answers are checked by position. These counts describe the states the tests visited. Input devices, speech, clipboard and print dialogs use isolated fixtures. Exports use the browsers’ actual file downloads. Test the large optional pack separately with `npm run audit:vision -- /path/to/MunchKit-Vision-Max.pack`. Set `AUDIT_ALL_LEVELS=1` to exercise every model or `AUDIT_CPU=1` for the CPU path. On a WebGPU desktop, `AUDIT_RECOVERY=1` also checks a one-byte change to a test copy and recovery from a simulated graphics failure.
 
 To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
 
@@ -210,9 +216,11 @@ Run `MK_BROWSERS=chromium,webkit,firefox npm run audit:phone` to exercise a temp
 
 1. Use a dedicated, approved project with [Supabase phone authentication](https://supabase.com/docs/guides/auth/phone-login), SMS delivery and six-digit codes. Require verification and disable automatic phone confirmation. Set provider-side rate limits, abuse controls and spending limits before public use. The browser cooldown alone cannot prevent SMS abuse. The current UI has no third-party CAPTCHA widget. Keep the feature disabled if the project requires one.
 2. Set `MUNCHKIT_SUPABASE_REF` to the 20-character project reference and `MUNCHKIT_SUPABASE_PUBLISHABLE_KEY` to the [publishable key](https://supabase.com/docs/guides/getting-started/api-keys) beginning with `sb_publishable_` in the build environment. Both are public in the resulting HTML. Keep SMS credentials and server keys with the provider.
-3. Run `npm run build` and `npm test`. The optional build allows connections only to the project's HTTPS `/auth/v1/` path. It shows the control on the top-level `https://begonebot.github.io/MunchKit/` and `https://munchai.com/kit/` paths, including their `index.html` files. Test the second address offline with `MK_PHONE_SITE=portfolio MK_BROWSERS=chromium,webkit,firefox npm run audit:phone`. The tests use simulated responses. Verify delivery and sign-out with an approved provider setup before release. To restore the default build, unset both variables and rebuild.
+3. Run `npm run build` and `npm test` for GitHub Pages. For the portfolio mirror, run `node build.js --portfolio` and `npm test` in a second build directory with the same public settings. To enable sign-in on both sites, publish each tested build to its matching address. The optional build allows connections only to the project's HTTPS `/auth/v1/` path. It shows the control on the top-level `https://begonebot.github.io/MunchKit/` and `https://munchai.com/kit/` paths, including their `index.html` files. Test the second address offline with `MK_PHONE_SITE=portfolio MK_BROWSERS=chromium,webkit,firefox npm run audit:phone`. The tests use simulated responses. Verify delivery and sign-out with an approved provider setup before release. To restore the default build, unset both variables and rebuild.
 
 Browser storage is separate for each site. To move a MunchRecall set, use **Save set** on the original site and **New set → Open file** on the other site. The file carries the cards and graded progress. Finish the current answer before exporting. Run `npm run audit:transfer` in desktop Chrome to check this offline. It also reloads halfway through a review and checks that the original and unrelated sets are intact.
+
+To test both packaged editions, run `npm run audit:transfer -- /path/to/kit/index.html` from the GitHub Pages build. The test checks the sharing addresses, permits the mirror’s notice markers and loads each file at its own simulated address.
 
 ## Credits
 

@@ -213,7 +213,25 @@ try {
       assert.equal(await q(".open b").first().textContent(), "Word counter");
       await button('[data-tab="0"]', "All tools");
 
+      // An estimated grid height used to move the footer between pointer
+      // down and release. A driver can silently retry that missed click.
+      const footer = await q("#about").evaluate(async (el) => {
+        await document.fonts.ready;
+        const top = () => el.getBoundingClientRect().top + window.scrollY;
+        const initial = top();
+        el.scrollIntoView({ block: "end", behavior: "instant" });
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+        return { shift: Math.abs(top() - initial), height: el.offsetHeight };
+      });
+      assert.ok(footer.shift < 1, "Footer moved by " + footer.shift + "px");
+      assert.ok(footer.height >= 44, "Offline button is too short");
       await button("#about", "Offline use and credits");
+      assert.equal(
+        await q("dialog[open] #title").textContent(),
+        "About MunchKit",
+      );
       const about = q("#work");
       const fromAbout = await getFile(() =>
         about
@@ -247,7 +265,11 @@ try {
         "#work details:not(.mk-packs) summary",
         "Open-source credits",
       );
-      assert.ok((await q("#work pre").textContent()).length > 10000);
+      assert.equal(
+        await q("#work pre").textContent(),
+        await readFile("docs/credits.txt", "utf8"),
+        "Check that all open-source notices are preserved",
+      );
       await click("Clear favorites and recents");
       assert.equal(await q("#shelf .pin[aria-pressed=true]").count(), 0);
       await click("Undo clear");

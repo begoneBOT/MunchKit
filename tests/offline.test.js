@@ -4,6 +4,48 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 const html = readFileSync("docs/index.html", "utf8");
+test("README desktop downloads use release attachments", () => {
+  const intro = readFileSync("README.md", "utf8").split("## Use offline")[0];
+  const attachments = [
+    ...intro.matchAll(/\/releases\/download\/[^/\s]+\/([^/)\s]+)\)/g),
+  ].map((match) => match[1]);
+  for (const filename of ["MunchKit.html", "MunchKit-191-offline.zip"]) {
+    assert.ok(
+      attachments.includes(filename),
+      "Use a downloadable release asset for " + filename,
+    );
+  }
+  assert.doesNotMatch(intro, /\/raw\/.*\/docs\/index\.html/);
+});
+
+test("Shared links describe the current catalog and point to the local preview", () => {
+  const { document } = new JSDOM(html.split("</head>")[0]).window;
+  const meta = (name) =>
+    document.querySelector('meta[property="' + name + '"]').content;
+  const site = meta("og:url");
+  assert.ok(
+    [
+      "https://begonebot.github.io/MunchKit/",
+      "https://munchai.com/kit/",
+    ].includes(site),
+  );
+  assert.equal(meta("og:type"), "website");
+  assert.equal(meta("og:title"), document.title);
+  assert.ok(document.title.includes(catalog.length + " free tools"));
+  assert.equal(
+    meta("og:description"),
+    document.querySelector('meta[name="description"]').content,
+  );
+  assert.equal(meta("og:image"), site + "munchkit.png");
+  assert.equal(meta("og:image:type"), "image/png");
+  assert.ok(meta("og:image:alt").includes("toolbox"));
+  const preview = readFileSync("docs/munchkit.png");
+  assert.equal(preview.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(preview.readUInt32BE(16), Number(meta("og:image:width")));
+  assert.equal(preview.readUInt32BE(20), Number(meta("og:image:height")));
+  assert.equal(document.querySelector("img, image, link[rel=preload]"), null);
+});
+
 function offline(source, url = "file:///MunchKit.html") {
   const dom = new JSDOM(source, {
     url,
@@ -32,6 +74,11 @@ test("Bundled file works without a server or localStorage and exports a clean co
     q = (s) => d.querySelector(s);
   try {
     assert.equal(d.querySelectorAll(".card").length, catalog.length);
+    assert.equal(
+      q("#credits").content.querySelector("pre").textContent,
+      readFileSync("docs/credits.txt", "utf8"),
+      "The offline copy must retain the full dependency notices",
+    );
     assert.equal(q("script[src],link[rel=stylesheet],iframe"), null);
     assert.match(q("meta[http-equiv]").content, /connect-src 'none'/);
     q("#search").value = "JSON formatter";

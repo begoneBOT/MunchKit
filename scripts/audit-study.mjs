@@ -527,6 +527,10 @@ async function study({
   );
   await fill("Question", "Another");
   await fill("Answer", "Second");
+  await q(".set-link[aria-current=true]").click();
+  assert.equal(await field("Question").inputValue(), "Another");
+  assert.equal(await field("Answer").inputValue(), "Second");
+  mark("Open current set without clearing an unfinished card");
   await reload();
   assert.equal(await field("Question").inputValue(), "Another");
   await click("Save card");

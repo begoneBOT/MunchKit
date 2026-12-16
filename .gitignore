@@ -2,3 +2,4 @@ node_modules/
 .DS_Store
 MunchKit-Vision-Max.pack
 MunchKit-Vision-Max.pack.json
+/MunchKit-*-offline.zip

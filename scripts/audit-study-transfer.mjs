@@ -1,5 +1,5 @@
 // Test the portable study file between two isolated sites in desktop Chrome.
-// Both addresses serve the same local build. All other requests are blocked.
+// A second HTML file can supply the real mirror. All network requests are blocked.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -17,10 +17,27 @@ const sites = [
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const html = await readFile(join(repo, "docs/index.html"));
 const build = sha(html);
+const mirrorPath = process.argv[2];
+const mirror = mirrorPath ? await readFile(mirrorPath) : html;
+if (mirrorPath) {
+  const expected = html
+    .toString()
+    .replaceAll('content="' + sites[0], 'content="' + sites[1]);
+  const normalized = mirror
+    .toString()
+    .replace("<!--email_off-->", "")
+    .replace("<!--/email_off-->", "");
+  assert.ok(
+    normalized === expected && expected !== html.toString(),
+    "Only the link addresses and the mirror's credit markers may differ",
+  );
+}
+const at = (url) => (url === sites[1] ? mirror : html);
 const report = {
   offline: true,
   liveSitesContacted: false,
   build,
+  mirrorBuild: sha(mirror),
   htmlBytes: html.length,
   served: [],
   unexpectedRequests: [],
@@ -54,7 +71,7 @@ try {
     ) {
       report.served.push(req.url());
       return route.fulfill({
-        body: html,
+        body: at(req.url()),
         contentType: "text/html; charset=utf-8",
         headers: { "cache-control": "no-store" },
       });
@@ -74,11 +91,14 @@ try {
   };
   async function load(p, site, again = false) {
     const response = again ? await p.reload() : await p.goto(site);
-    assert.equal(sha(await response.body()), build);
+    assert.equal(sha(await response.body()), sha(at(site)));
     assert.equal(await p.evaluate(() => navigator.onLine), false);
     await p.evaluate(() => document.fonts.ready);
     if (!again)
-      await p.locator(".open b").filter({ hasText: /^MunchRecall$/ }).click();
+      await p
+        .locator(".open b")
+        .filter({ hasText: /^MunchRecall$/ })
+        .click();
     await p.locator("dialog[open] .study-space:not([inert])").waitFor();
     assert.equal(p.url(), site + "#munchrecall");
     if (again) await saved(p);
@@ -216,6 +236,7 @@ try {
   await photo(src, "05-github-unchanged.png");
   assert.deepEqual(report.unexpectedRequests, []);
   assert.deepEqual(report.pageErrors, []);
+  if (mirrorPath) assert.ok((await readFile(mirrorPath)).equals(mirror));
   assert.equal(
     sha(await readFile(join(repo, "docs/index.html"))),
     build,

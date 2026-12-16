@@ -29,8 +29,19 @@ export async function trace(page) {
         .trim()
         .replace(/\s+/g, " ")
         .slice(0, 90);
-    function send(kind, name) {
-      const key = JSON.stringify([tool(), kind, name]);
+    function control(el) {
+      if (tool() !== "MunchRecall") return;
+      // Keep the changing label in the trace. Group only the repeated study
+      // controls, and distinguish the active set from a switch to another set.
+      if (el.matches(".set-link"))
+        return el.getAttribute("aria-current") === "true"
+          ? "current set"
+          : "switch set";
+      if (el.matches(".sr-choices > .sr-pick"))
+        return "choice " + el.querySelector("span").textContent;
+    }
+    function send(kind, name, control) {
+      const key = JSON.stringify([tool(), kind, name, control]);
       if (kind === "offered" && seen.has(key)) return;
       if (kind === "offered") seen.add(key);
       console.debug(
@@ -39,6 +50,7 @@ export async function trace(page) {
             tool: tool(),
             kind,
             name,
+            control,
             width: innerWidth,
             height: innerHeight,
           }),
@@ -56,7 +68,7 @@ export async function trace(page) {
           getComputedStyle(el).visibility !== "visible"
         )
           continue;
-        send("offered", label(el));
+        send("offered", label(el), control(el));
       }
       for (const box of [dialog, dialog.querySelector("#work")]) {
         if (box && box.scrollWidth > box.clientWidth + 2)
@@ -98,7 +110,7 @@ export async function trace(page) {
       (event) => {
         const el = event.target.closest?.(selector);
         if (!el) return;
-        if (event.isTrusted) send("click", label(el));
+        if (event.isTrusted) send("click", label(el), control(el));
         else if (el.hasAttribute("download")) send("auto", el.download);
       },
       true,
