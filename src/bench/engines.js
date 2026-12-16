@@ -11,6 +11,14 @@ function moduleURL(name) {
     new Blob([gunzipSync(from64(el.textContent))], { type: "text/javascript" }),
   );
 }
+export function mediaWorker() {
+  const url = moduleURL("media");
+  try {
+    return new Worker(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 async function load(name) {
   const url = moduleURL(name);
   try {

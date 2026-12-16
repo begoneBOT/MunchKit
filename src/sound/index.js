@@ -1,3 +1,5 @@
+import { sequencer } from "./sequencer.js";
+import { ringtoneTool } from "./ringtone.js";
 import { rate, checkSize, inspect, wav, edit, synth } from "./engine.js";
 import { draw } from "./view.js";
 
@@ -6,7 +8,7 @@ const edits = [
     "trim",
     "Audio trimmer",
     "Cut a section by time and save it as WAV.",
-    "mp3 cutter ringtone maker crop",
+    "mp3 cutter crop",
   ],
   [
     "volume",
@@ -546,6 +548,23 @@ function recorder(kit) {
   const result = preview(kit, "recording");
 }
 export function registerSound(kit) {
+  kit.tool(
+    "Music sequencer",
+    "Audio",
+    "audio-lines",
+    "Layer notes, drums and effects in a 16-step loop.",
+    () => sequencer(kit),
+    "music sfx generator sound effects synth drum machine beat maker loop step piano roll composer",
+  );
+  kit.tool(
+    "Ringtone maker",
+    "Audio",
+    "audio-lines",
+    "Trim a clip, fade the edges and export WAV, MP3 or M4R.",
+    () => ringtoneTool(kit),
+    "ringtone cutter custom phone alert notification audio ringtone maker AAC M4R",
+  );
+
   for (const [title, items] of [
     ["edit", edits],
     ["generate", generators],

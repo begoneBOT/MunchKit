@@ -276,7 +276,7 @@ export function packDeck(deck) {
     ...validateDeck(deck),
   });
 }
-export function unpackDeck(text) {
+export function parseStudyJSON(text) {
   check(
     typeof text === "string" && text.length <= MAX_DECK_CHARS,
     "Choose a smaller study file.",
@@ -287,9 +287,15 @@ export function unpackDeck(text) {
   } catch {
     throw Error("Choose a valid MunchKit study file.");
   }
+  return data;
+}
+export function readDeck(data) {
   check(
     data?.format === "munchkit-study" && data.version === 1,
     "Choose a MunchKit study file (version 1).",
   );
   return validateDeck(data);
+}
+export function unpackDeck(text) {
+  return readDeck(parseStudyJSON(text));
 }

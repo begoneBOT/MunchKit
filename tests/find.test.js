@@ -8,11 +8,21 @@ import catalog from "./catalog.json" with { type: "json" };
 test("A task search selects the appropriate form and settings without running or saving it", (t) => {
   const { q, titles, w, downloads } = app(t);
   const cases = [
+    ["flatten PDF", "Flatten PDF forms", "flatten-mode", "Image-only pages"],
+    ["flatten forms", "Flatten PDF forms", "flatten-mode", "Form fields only"],
+    ["edit PDF", "PDF editor"],
+    ["signature resize 140x60", "Print photo", "width", "140"],
+    ["add name and date to photo", "Print photo"],
+    ["MP4 to MOV", "Remux video", "new-container", "MOV"],
+    ["WMV to MP4", "AVI and WMV to MP4"],
+    ["AVI to MP4", "AVI and WMV to MP4"],
     ["PDF to JPG", "PDF to images", "format", "JPG"],
     ["JPG to PDF", "Photos to PDF"],
     ["Find and replace", "Find & replace"],
     ["Percentage calculator", "Percentage"],
     ["Sort lines", "Clean lines", "action", "Sort A–Z"],
+    ["Screenshot studio", "Picture frame", "shape", "Browser"],
+    ["Mirror images", "Batch image converter", "mirror", "Horizontal"],
     ["Background image", "Picture frame", "background", "Solid"],
     ["HEIC to PDF", "Batch image converter", "convert-to", "PDF"],
     ["DOC to PDF", "Word to PDF"],

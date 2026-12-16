@@ -1,0 +1,116 @@
+.sound-roll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 10px;
+  background: var(--bg);
+  user-select: none;
+}
+.sound-pad {
+  display: grid;
+  grid-template-columns: 52px repeat(16, minmax(22px, 1fr));
+  gap: 3px;
+  min-width: 475px;
+  font: 600 12px/1.25 var(--body);
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.sound-pad > span {
+  text-align: center;
+  color: var(--hint);
+}
+.sound-pad .sound-axis {
+  text-align: left;
+  padding-left: 4px;
+}
+.sound-pad .beat {
+  color: var(--ink);
+  font-weight: 800;
+}
+.sound-pad .playing {
+  border-radius: 4px;
+  background: var(--orange);
+  color: #180d04;
+}
+#work .sound-pad button {
+  height: 24px;
+  min-height: 24px;
+  color: var(--ink);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  position: relative;
+}
+#work .sound-pad button.beat {
+  border-left: 2px solid var(--hint);
+}
+#work .sound-pad button:hover {
+  border-color: var(--orange);
+}
+#work .sound-pad button[aria-pressed="true"] {
+  background: var(--pad, #6fd4be);
+  color: #11191c;
+  border-color: transparent;
+}
+#work .sound-pad button[aria-pressed="true"]::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 10px;
+  background: currentColor;
+}
+#work .sound-pad button.current {
+  box-shadow: inset 0 0 0 2px var(--orange);
+}
+#work .sound-pad button:focus-visible {
+  outline-offset: 0;
+  z-index: 1;
+}
+.sound-pad .split {
+  height: 3px;
+  grid-column: 1/-1;
+}
+.sound-roll + .line output {
+  margin-left: auto;
+  font-size: 13px;
+}
+.sound-region {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+.sound-region canvas {
+  width: 100%;
+}
+.sound-region .highlight {
+  position: absolute;
+  top: 0;
+  bottom: 19%;
+  border-left: 3px solid #ff995e;
+  border-right: 3px solid #ff995e;
+  background: #ff62282c;
+  box-shadow: 0 0 0 200vw #0a0c1660;
+  pointer-events: none;
+}
+.sound-region .highlight::before,
+.sound-region .highlight::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 12px;
+  border-radius: 0 0 4px 4px;
+  background: #ff995e;
+}
+.sound-region .highlight::before {
+  left: -3px;
+}
+.sound-region .highlight::after {
+  right: -3px;
+}
+.sound-audio {
+  width: 100%;
+}

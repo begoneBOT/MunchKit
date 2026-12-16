@@ -1,20 +1,4 @@
-import { gunzipSync } from "fflate";
-import { from64 } from "../bench/crypto.js";
-
-function launch() {
-  const pack = document.getElementById("pack-remux");
-  if (pack?.type !== "application/octet-stream")
-    throw Error("This offline copy is missing its remux worker.");
-  const bytes = gunzipSync(from64(pack.textContent));
-  const url = URL.createObjectURL(
-    new Blob([bytes], { type: "text/javascript" }),
-  );
-  try {
-    return new Worker(url);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+import { mediaWorker } from "../bench/engines.js";
 
 function describe(info) {
   const tracks = info.tracks.map((t) => {
@@ -86,7 +70,11 @@ function mount(kit) {
   progress.hidden = true;
   progress.setAttribute("aria-label", "Container processing");
   const result = node("div");
-  let info, job, url, video;
+  let info,
+    job,
+    url,
+    video,
+    selectedContainer = false;
   function clear() {
     if (url) {
       video.pause();
@@ -139,7 +127,7 @@ function mount(kit) {
     cancel.hidden = !job;
     progress.hidden = !job;
     picker.disabled = tags.disabled = !!job;
-    destination.disabled = !!job || !info;
+    destination.disabled = !!job;
     if (!info) {
       warning.textContent = "";
       return;
@@ -158,7 +146,7 @@ function mount(kit) {
     // Transfer bytes instead of cloning a File into a blob worker. WebKit can
     // reject reads through an otherwise valid cross-context File handle.
     const reader = new FileReader();
-    const worker = launch();
+    const worker = mediaWorker();
     const current = { worker };
     job = current;
     refresh();
@@ -197,7 +185,9 @@ function mount(kit) {
         if (job !== current) return;
         const bytes = reader.result;
         try {
-          worker.postMessage({ ...request, file: bytes }, [bytes]);
+          worker.postMessage({ ...request, operation: "remux", file: bytes }, [
+            bytes,
+          ]);
         } catch (error) {
           finish(error);
         }
@@ -242,14 +232,19 @@ function mount(kit) {
       if (!alive()) return;
       info = data.info;
       details.textContent = describe(info);
-      if (info.target) destination.value = info.target;
+      if (!selectedContainer && info.target) destination.value = info.target;
       refresh();
       status();
     } catch (error) {
       if (alive()) status(error.message, true);
     }
   };
-  destination.onchange = tags.onchange = () => {
+  destination.onchange = () => {
+    selectedContainer = true;
+    refresh();
+    status();
+  };
+  tags.onchange = () => {
     refresh();
     status();
   };

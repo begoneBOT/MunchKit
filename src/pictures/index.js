@@ -1,5 +1,7 @@
+import { browserFrame, browserLayout } from "./browser.js";
+import { gallery } from "./gallery.js";
 import { zipSync } from "fflate";
-import { ascii, effects, filterPixels, palette } from "./pixels.js";
+import { ascii, effects, filterPixels } from "./pixels.js";
 
 const accept =
   "image/jpeg,image/png,image/webp,image/avif,.jpg,.jpeg,.png,.webp,.avif";
@@ -167,7 +169,9 @@ export function registerPictures(kit) {
           const first = images[0];
           const [w, h] = spec.size?.(images) ?? [first.width, first.height];
           checkSize(w, h);
-          const ratio = preview ? Math.min(1, 960 / Math.max(w, h)) : 1;
+          const ratio = preview
+            ? (spec.previewScale?.() ?? Math.min(1, 960 / Math.max(w, h)))
+            : 1;
           const ctx = surface(
             target,
             Math.max(1, Math.round(w * ratio)),
@@ -206,6 +210,8 @@ export function registerPictures(kit) {
           generation++;
           revision++;
           clearTimeout(timer);
+          timer = undefined;
+          spec.release?.();
           for (const p of images) p.bitmap.close?.();
           images = [];
           canvas.hidden = true;
@@ -405,13 +411,13 @@ export function registerPictures(kit) {
   editor(
     "Picture frame",
     "ratio",
-    "Round corners, crop a circle or add a border.",
-    "round image background screenshot studio circle crop flip mirror transform",
+    "Add a browser window, circle crop or rounded border.",
+    "round image background screenshot studio browser header url mockup circle crop flip mirror transform",
     () => {
       const row = line(),
         shape = field(
           "Shape",
-          ["Rounded", "Circle", "Rectangle"],
+          ["Rounded", "Circle", "Rectangle", "Browser"],
           undefined,
           row,
         );
@@ -419,23 +425,75 @@ export function registerPictures(kit) {
         padding = count(row, "Border (px)", 0, 0, 2048);
       const opts = line(),
         color = field("Border color", "color", "#f67f47", opts);
-      const bg = field("Background", ["Transparent", "Solid"], undefined, opts),
+      const bg = field(
+          "Background",
+          ["Transparent", "Solid", "Soft gradient"],
+          undefined,
+          opts,
+        ),
         fill = field("Fill", "color", "#fff6ea", opts);
       const flip = field("Flip", ["None", "Horizontal", "Vertical", "Both"]);
+      const frameOptions = line();
+      const theme = field("Window", ["Light", "Dark"], undefined, frameOptions);
+      const address = field(
+        "Address or title",
+        "text",
+        "example.com",
+        frameOptions,
+      );
+      address.maxLength = 240;
+      address.autocomplete = "off";
+      address.spellcheck = false;
+      const caption = note(
+        "The address is display text only. No page is opened. Remove private details before sharing.",
+      );
+      let showing = false,
+        prior = "Transparent",
+        browserBackground = "Soft gradient";
       const update = () => {
+        const browser = shape.value === "Browser";
+        if (browser !== showing) {
+          if (browser) {
+            prior = bg.value;
+            bg.value = browserBackground;
+          } else {
+            browserBackground = bg.value;
+            bg.value = prior;
+          }
+          showing = browser;
+        }
+        bg.options[2].disabled = bg.options[2].hidden = !browser;
+        frameOptions.hidden = caption.hidden = !browser;
+        hide(flip, browser);
+        hide(padding, browser);
+        hide(color, browser);
         hide(radius, shape.value !== "Rounded");
-        hide(fill, bg.value === "Transparent");
+        hide(fill, bg.value !== "Solid");
       };
       shape.oninput = bg.oninput = update;
       update();
       return {
         size([{ width, height }]) {
+          if (shape.value === "Browser") {
+            const frame = browserLayout(width, height);
+            return [frame.width, frame.height];
+          }
           const b = read(padding) * 2;
           if (shape.value === "Circle")
             width = height = Math.min(width, height);
           return [width + b, height + b];
         },
-        draw(ctx, [pic], w, h) {
+        draw(ctx, [pic], w, h, ratio) {
+          if (shape.value === "Browser")
+            return browserFrame(
+              ctx,
+              pic,
+              theme.value,
+              address.value,
+              bg.value,
+              fill.value,
+              ratio,
+            );
           const border = read(padding);
           const r =
             shape.value === "Circle"
@@ -754,85 +812,65 @@ export function registerPictures(kit) {
     },
   );
 
-  for (const text of [false, true]) {
-    editor(
-      text ? "Image to ASCII" : "Image details",
-      text ? "code" : "swatch-book",
-      text
-        ? "Turn a photo into text art."
-        : "View dimensions, file size and dominant colors.",
-      text
-        ? "ascii picture text art"
-        : "image palette viewer dimensions resolution info hex colors",
-      () => {
-        const row = line(),
-          amount = text
-            ? count(row, "Characters across", 80, 8, 240)
-            : count(row, "Palette size", 6, 1, 24);
-        const invert = text
-          ? field("For", ["Light paper", "Dark paper"], undefined, row)
-          : null;
-        if (!text)
-          note(
-            "Colors are estimated from a scaled preview and grouped by similar RGB values.",
-          );
-        let box, swatches;
-        return {
-          inspect: true,
-          after() {
-            swatches = line();
-            box = output(text ? "picture.txt" : "palette.txt");
-            if (text) {
-              box.rows = 14;
-              box.wrap = "off";
-              box.style.lineHeight = 1.05;
-            }
-          },
-          clear() {
-            box.value = "";
-            swatches.replaceChildren();
-          },
-          draw(ctx, [pic], w, h) {
-            ctx.drawImage(pic.bitmap, 0, 0);
-            const n = read(amount);
-            if (text) {
-              const sample = document.createElement("canvas");
-              const rows = Math.round((n * h) / w / 2) || 1;
-              if (rows > 500)
-                throw Error(
-                  "Use fewer characters or a shorter picture for up to 500 lines.",
-                );
-              const c = surface(sample, n, rows);
-              c.drawImage(pic.bitmap, 0, 0, n, rows);
-              box.value = ascii(
-                c.getImageData(0, 0, n, rows),
-                invert.selectedIndex === 1,
-              );
-              return;
-            }
-            const hex = palette(
-              ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height).data,
-              n,
+  editor(
+    "Image details",
+    "swatch-book",
+    "Browse local photos, zoom in and extract color palettes.",
+    "image palette viewer gallery photos dimensions resolution info hex colors metadata exif",
+    (canvas, refresh) => gallery(kit, canvas, refresh),
+    true,
+  );
+
+  editor(
+    "Image to ASCII",
+    "code",
+    "Turn a photo into text art.",
+    "ascii picture text art",
+    () => {
+      const row = line(),
+        amount = count(row, "Characters across", 80, 8, 240),
+        invert = field("For", ["Light paper", "Dark paper"], undefined, row);
+      let box;
+      return {
+        inspect: true,
+        after() {
+          box = output("picture.txt");
+          box.rows = 14;
+          box.wrap = "off";
+          box.style.lineHeight = 1.05;
+        },
+        clear() {
+          box.value = "";
+        },
+        draw(ctx, [pic], w, h) {
+          ctx.drawImage(pic.bitmap, 0, 0);
+          const n = read(amount);
+          const sample = document.createElement("canvas");
+          const rows = Math.round((n * h) / w / 2) || 1;
+          if (rows > 500)
+            throw Error(
+              "Use fewer characters or a shorter picture for up to 500 lines.",
             );
-            swatches.replaceChildren();
-            for (const value of hex) {
-              const chip = node("span", value, "", swatches);
-              chip.style.borderTop = "1.8rem solid " + value;
-            }
-            box.value = hex.join("\n") || "Fully transparent";
-          },
-          detail: ([{ file, width, height }]) =>
-            file.name +
-            " · " +
-            width +
-            " × " +
-            height +
-            " px · " +
-            file.size.toLocaleString() +
-            " bytes · " +
-            (file.type || "Unknown type"),
-        };
-      },
-    );
-  }
+          const c = surface(sample, n, rows);
+          c.drawImage(pic.bitmap, 0, 0, n, rows);
+          box.value = ascii(
+            c.getImageData(0, 0, n, rows),
+            invert.selectedIndex === 1,
+          );
+        },
+        detail: ([{ file, width, height }]) =>
+          file.name +
+          " · " +
+          width +
+          " × " +
+          height +
+          " px · " +
+          file.size.toLocaleString() +
+          " bytes · " +
+          (file.type || "Unknown type"),
+      };
+    },
+  );
 }
+
+export { registerSocialCrop } from "./crop.js";

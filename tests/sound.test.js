@@ -83,5 +83,5 @@ test("generators have finite, bounded samples and accurate spectral peaks", () =
 test("all audio tools register without opening devices", () => {
   const tools = [];
   registerSound({ tool: (...args) => tools.push(args) });
-  assert.equal(new Set(tools.map((t) => t[0])).size, 20);
+  assert.equal(new Set(tools.map((t) => t[0])).size, 22);
 });

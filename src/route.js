@@ -11,6 +11,8 @@ function header(bytes) {
   }
   if (prefix.startsWith("\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"))
     return "OLE document";
+  if (prefix === "\x30\x26\xb2\x75\x8e\x66\xcf\x11\xa6\xd9\x00\xaa")
+    return "ASF / WMV";
   if (prefix.startsWith("fLaC")) return "FLAC";
   if (prefix.startsWith("OggS")) return "Ogg";
   if (prefix.startsWith("\x1a\x45\xdf\xa3")) return "WebM / MKV";
@@ -56,7 +58,8 @@ export async function suggest(files) {
   const label = single ? types[0] || "File" : n + " files";
   if (every(["PDF"], /\.pdf$/i)) {
     if (single) {
-      if (bytes <= 16 * MiB) names.push("PDF viewer", "Compress PDF");
+      if (bytes <= 16 * MiB)
+        names.push("PDF viewer", "Compress PDF", "PDF editor");
       names.push("Extract PDF pages", "Rotate PDF");
       if (bytes <= 32 * MiB)
         names.push(
@@ -135,7 +138,7 @@ export async function suggest(files) {
     if (n <= 12) names.push("Image and PDF OCR");
     if (n <= 2) names.push("ID card to PDF");
     if (n === 2) names.push("Compare images");
-    if (!single && n <= 40) names.push("Photo layouts");
+    if (!single && n <= 40) names.push("Photo layouts", "Image details");
     if (!single && n <= 16) names.push("Photos to reel");
     if (!single && n <= 150) names.push("GIF maker");
     if (single && bytes <= 4 * MiB) names.push("Image Base64");
@@ -150,6 +153,8 @@ export async function suggest(files) {
     )
   )
     names.push("Batch image converter");
+  if (single && bytes <= 32 * MiB && every(["MP4 / MOV"], /\.m4r$/i))
+    names.push("Ringtone maker");
   if (
     every(
       ["MP3", "MPEG audio", "WAV", "FLAC", "Ogg", "MP4 / MOV", "WebM / MKV"],
@@ -172,6 +177,7 @@ export async function suggest(files) {
           "Reverse audio",
           "Stereo to mono",
         );
+      if (bytes <= 32 * MiB) names.push("Ringtone maker");
       if (bytes <= 64 * MiB)
         names.push(
           "Audio converter",
@@ -186,6 +192,12 @@ export async function suggest(files) {
     )
       names.push("Join audio");
   }
+  if (
+    single &&
+    bytes <= 32 * MiB &&
+    (every(["AVI"], /\.avi$/i) || every(["ASF / WMV"], /\.(wmv|asf)$/i))
+  )
+    names.push("AVI and WMV to MP4");
   if (
     single &&
     every(

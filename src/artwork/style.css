@@ -8,3 +8,72 @@
   gap: 10px;
   grid-template-columns: minmax(0, 1fr);
 }
+dialog:has(.art-print) {
+  width: min(1020px, 96vw);
+}
+.art-print,
+.print-controls,
+.print-preview,
+.print-adjust {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  align-content: start;
+}
+.art-print .line label {
+  min-width: min(110px, 100%);
+}
+.print-adjust {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 14px;
+  gap: 8px;
+}
+.print-adjust .line small {
+  flex: 1;
+  min-width: 140px;
+}
+.print-preview {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 15px;
+  align-self: start;
+}
+.print-preview output {
+  font-size: 14px;
+  font-weight: 650;
+}
+.print-mat {
+  background: var(--soft);
+  border-radius: 10px;
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  padding: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.print-pan {
+  cursor: grab;
+  touch-action: none;
+}
+.print-pan:active {
+  cursor: grabbing;
+}
+.print-size {
+  color: var(--strong);
+}
+.print-error {
+  outline: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 9px;
+}
+@media (min-width: 820px) {
+  .art-print {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 22px;
+  }
+  .print-preview {
+    position: sticky;
+    top: 86px;
+  }
+}

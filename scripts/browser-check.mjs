@@ -1,5 +1,6 @@
 // npm run test:browser. Use ephemeral, offline browser contexts and synthetic
 // data only. No browser profiles, permissions, downloads or remote servers.
+import { checkStudyRecovery } from "./browser-study.mjs";
 import { chromium, webkit } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
 import { unzipSync, strFromU8 } from "fflate";
@@ -36,6 +37,11 @@ for (const engine of [chromium, webkit]) {
   );
   try {
     const label = engine.name();
+    await checkStudyRecovery(browser);
+    console.log(
+      label,
+      "MunchRecall two-tab recovery, reload, grade history and private export OK.",
+    );
     const ctx = await browser.newContext({
       offline: true,
       viewport: { width: 1280, height: 880 },
@@ -112,13 +118,66 @@ for (const engine of [chromium, webkit]) {
     );
     await open("PDF to JPG", "PDF to images");
     await pick(asPDF());
-    const jpg = await exportBytes("Download images");
+    // Simulate a browser refusing an automatic download after rendering.
+    // The same connected link must still work on a user click, repeatedly.
+    await page.evaluate(() => {
+      const target = document.querySelector("#save-result");
+      target.addEventListener(
+        "click",
+        (event) => {
+          if (!event.isTrusted) {
+            event.preventDefault();
+            target.dataset.prevented = "true";
+          }
+        },
+        { once: true },
+      );
+    });
+    await click("Download images");
+    await page.waitForSelector("#save-result[data-prevented=true]:visible");
+    const retry = () => readDownload(page, () => $("#save-result").click());
+    const jpg = await retry();
+    assert.deepEqual(await retry(), jpg);
     assert.equal(jpg.readUInt16BE(0), 0xffd8);
     await open("compress PDF to 100 KB", "Compress PDF");
+    assert.equal(await $("#save-result").getAttribute("href"), null);
     await pick(asPDF(padded));
     const small = await exportBytes("Download smaller PDF");
     assert.ok(small.length <= 100000);
     assert.equal((await PDFDocument.load(small)).getPageCount(), 1);
+    await open("Media converter");
+    await pick(file("example.jpg", jpg, "image/jpeg"));
+    await page
+      .getByRole("combobox", { name: "Destination", exact: true })
+      .selectOption("PNG");
+    await click("Continue to Image converter");
+    await page.waitForSelector("#work canvas:visible");
+    assert.equal(await $("#work [name=export-as]").inputValue(), "PNG");
+    assert.equal(
+      (await exportBytes("Download image")).readUInt32BE(0),
+      0x89504e47,
+    );
+    await open("transform images", "Batch image converter");
+    await pick([
+      file("first.jpg", jpg, "image/jpeg"),
+      file("second.jpg", jpg, "image/jpeg"),
+    ]);
+    await $("#work [name=rotate]").selectOption({ index: 1 });
+    await $("#work [name=mirror]").selectOption("Horizontal");
+    await $("#work [name=convert-to]").selectOption("PNG");
+    await click("Preview first image");
+    const size = await $("#work canvas:visible").evaluate((c) => [
+      c.width,
+      c.height,
+    ]);
+    const photos = Object.values(
+      unzipSync(await exportBytes("Convert and save ZIP")),
+    );
+    assert.equal(photos.length, 2);
+    for (const photo of photos) {
+      const png = Buffer.from(photo);
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], size);
+    }
     await open("CSV to Excel");
     await page
       .getByLabel("Or paste a table", { exact: true })
@@ -182,13 +241,17 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await $("#work textarea[readonly]").inputValue(), msg);
     await $("#close").click();
     const copy = await readDownload(page, () => $("#offline").click());
+    assert.deepEqual(
+      await readDownload(page, () => $("#save-offline").click()),
+      copy,
+    );
     for (const secret of [msg, pass, "Private-test.pdf", cipher])
       assert.ok(!copy.includes(secret));
     assert.deepEqual(issues, []);
     console.log(
       label,
       catalog.length,
-      "forms × 2 widths, file routing, PDF/JPEG, XLSX, ZIP, GIF, encryption, offline privacy OK.",
+      "forms × 2 widths, file routing, PDF/JPEG, blocked download retry, XLSX, ZIP, GIF, encryption, offline privacy OK.",
       small.length,
       "bytes under the 100 KB cap.",
     );

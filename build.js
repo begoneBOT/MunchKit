@@ -1,3 +1,5 @@
+import { verifyNarration } from "./scripts/build-narration.mjs";
+import { buildMedia } from "./scripts/build-legacyvideo.mjs";
 import { buildContainers } from "./scripts/build-containers.mjs";
 import { buildPDFSecure } from "./scripts/build-pdfsecure.mjs";
 import { gzipSync } from "node:zlib";
@@ -36,9 +38,11 @@ let css = (
       "calc/calc",
       "tag/editor",
       "pictures/style",
+      "sound/style",
       "artwork/style",
       "reader/style",
       "pdfassets/style",
+      "pdfedit/style",
       "documents/style",
       "scan/style",
       "bench/style",
@@ -123,23 +127,10 @@ const gifWorker = await build({
   target: "es2022",
 });
 pack("frames", gifWorker.outputFiles[0].contents);
-const remux = await build({
-  entryPoints: ["src/remux/worker.js"],
-  bundle: true,
-  write: false,
-  format: "iife",
-  minify: true,
-  legalComments: "inline",
-  target: "es2022",
-  metafile: true,
-});
-if (
-  remux.outputFiles.length !== 1 ||
-  Object.values(remux.metafile.outputs).some((o) => o.imports.length)
-)
-  throw Error("Remux worker must be self-contained.");
-pack("remux", remux.outputFiles[0].contents);
 packages.add("node_modules/mediabunny");
+await verifyNarration();
+const media = await buildMedia();
+pack("media", media.worker);
 const containers = await buildContainers();
 pack("containers", containers.worker);
 const secure = await buildPDFSecure();
@@ -148,6 +139,7 @@ pack("pdfsecure-wasm", secure.wasm);
 let notices =
   "Linux v6.12 MIPS O32 reference data\narch/mips/kernel/syscalls/syscall_o32.tbl (GPL-2.0 WITH Linux-syscall-note)\nGeneric parameter facts from include/linux/syscalls.h (GPL-2.0-only)\nhttps://github.com/torvalds/linux/tree/v6.12\n\n";
 notices += secure.notices;
+notices += media.notices;
 notices += containers.notices;
 notices += read("src/remux/NOTICE.txt", "utf8") + "\n\n";
 notices +=

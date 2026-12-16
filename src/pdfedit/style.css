@@ -1,0 +1,114 @@
+dialog:has(.pe-editor:not([hidden])) {
+  width: min(1120px, 96vw);
+}
+.pe-setup,
+.pe-column,
+.pe-editor:not([hidden]) {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.pe-editor .line {
+  align-items: end;
+  gap: 8px;
+}
+.pe-editor > .line {
+  grid-column: 1/-1;
+}
+.pe-editor > .line:first-child label {
+  flex: 0 0 75px;
+  min-width: 65px;
+}
+.pe-editor > .line:first-child output {
+  align-self: center;
+  margin-left: auto;
+  font-size: 14px;
+}
+.pe-pane {
+  overflow: auto;
+  max-height: 60dvh;
+  border: 1px solid var(--line);
+  overscroll-behavior: contain;
+  background: var(--soft);
+}
+.pe-sheet {
+  background: white;
+  position: relative;
+  user-select: none;
+  touch-action: none;
+}
+.pe-sheet.pe-scroll {
+  touch-action: auto;
+}
+.pe-sheet canvas {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+}
+.pe-sheet.pe-scroll canvas {
+  cursor: auto !important;
+}
+.pe-outline {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px solid #ef662c;
+  box-shadow: 0 0 0 3px #fff9;
+}
+.pe-outline.pe-hover {
+  outline: 1px dashed #216dbd;
+  background: #317cda22;
+}
+.pe-tools {
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  min-width: 0;
+}
+.pe-tools .line label {
+  min-width: 78px;
+}
+.pe-tools button {
+  font-size: 14px;
+  padding: 9px 11px;
+}
+.pe-coords {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 10px;
+}
+.pe-editor input[aria-invalid] {
+  outline: 2px solid var(--orange);
+}
+.pe-editor summary,
+.pe-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#work .pe-editor input[type="color"] {
+  height: 44px;
+  padding: 4px;
+}
+@media (min-width: 840px) {
+  .pe-editor:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 36%);
+  }
+}
+.pe-progress:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.pe-editor[inert] {
+  opacity: 0.68;
+}
+#work .pe-tools select {
+  max-width: 100%;
+}

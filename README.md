@@ -2,15 +2,19 @@
 
 [Open MunchKit](https://begonebot.github.io/MunchKit/) · [Download the HTML file](https://github.com/begoneBOT/MunchKit/raw/refs/heads/main/docs/index.html)
 
-A personal desktop toolbox by Munch. The main app is one HTML file. Optional recognition models are separate downloads. Search with **/**, press **Enter** to open the first match, or star the tools you use most.
+A personal desktop toolbox by Munch. The main app is one HTML file. Optional model and decoder packs are separate downloads. Search with **/**, press **Enter** to open the first match, or star the tools you use most.
 
 The app opens in black mode. Use the sun or moon in the header to change the theme. It remembers your choice when local storage is available. Bookmark an open tool to return directly to it, for example [Merge PDFs](https://begonebot.github.io/MunchKit/#merge-pdfs). The URL holds only the tool name.
+
+If a download does not start, use **Save again** next to the close button. It saves the last file prepared by that tool. Check the filename before retrying. Closing the tool clears the retry link. The standalone HTML has a separate retry link at the top of the home page.
 
 ## Start with a file
 
 Choose files at the top or drop them onto the homepage. Select a suggested tool to load the same files in their original order. Choose **Clear** to release the selection. Suggestions use short file headers and extensions. A file that looks like a PDF can still fail when opened. Text and CSV are suggested by extension.
 
 In **Image compressor**, enter a maximum in decimal KB for a strict upload limit. Leave it blank for one encoding pass. For JPEG and WebP the quality setting is a ceiling. The compressor tries up to seven quality levels and checks the blob size before download. It preserves the requested dimensions. If the target is impossible, set a smaller width or change format. PNG never uses lossy quality. Re-encoding can remove tags and JPEG cannot preserve transparency. Use MunchTag for credit edits.
+
+For a single recording or picture, [Media converter](https://begonebot.github.io/MunchKit/#media-converter) offers output choices after inspecting the file header. Choose a format, then review the settings in the suggested tool. Copying tracks keeps the original compression and checks the container first. Re-encoding needs a browser that can play the source.
 
 The [xfiles catalog](https://xfiles.tech/) inspired the file-first entry and size constraint. MunchKit implements them locally with the existing toolbox, signature reader and browser encoders.
 
@@ -32,12 +36,14 @@ Choose **Offline use & credits → Save offline copy**. Open the downloaded HTML
 
 ### Optional downloads
 
-These models load only when you choose the saved pack inside a tool. Save them before going offline. MunchKit checks their size and SHA-256 digest and keeps verified packs in memory until you reload or use **Forget pack**. A downloaded pack stays on disk until you delete it.
+Save the packs you want before going offline. Choose the downloaded file in the corresponding tool. MunchKit checks its size and SHA-256 digest locally. Reloading the page clears all loaded packs. The legacy video decoder requires its ZIP each time you open the tool. A downloaded pack stays on disk until you delete it.
 
 | Pack | What it adds | What to check |
 | --- | --- | --- |
 | [OCR · 5.2 MiB](https://begonebot.github.io/MunchKit/MunchKit-OCR.pack) | [Image and PDF OCR](https://begonebot.github.io/MunchKit/#image-and-pdf-ocr) reads English, Hindi or both. Up to 12 pages at a time. | Check names, numbers and line breaks in the editable output. JSON contains the original readings. |
 | [Vision · 11.4 MiB](https://begonebot.github.io/MunchKit/MunchKit-Vision.pack) | [Remove backgrounds](https://begonebot.github.io/MunchKit/#background-remover), [detect objects](https://begonebot.github.io/MunchKit/#object-detector) or [enlarge a small image 3×](https://begonebot.github.io/MunchKit/#upscale-image). | Check edges, labels and reconstructed details. The detector knows 80 categories. |
+| [Narration · 2.5 MiB](https://begonebot.github.io/MunchKit/MunchKit-Narration.pack) | [Text to speech](https://begonebot.github.io/MunchKit/#text-to-speech) and [PDF read aloud](https://begonebot.github.io/MunchKit/#pdf-read-aloud) can save a US English WAV. | Up to 6,000 characters or 10 minutes. Review names, accents and numbers. Scans need OCR first. |
+| [Legacy video · 505 KiB](https://begonebot.github.io/MunchKit/munchkit-legacy-video-v1.zip) | [AVI and WMV to MP4](https://begonebot.github.io/MunchKit/#avi-and-wmv-to-mp4) converts supported progressive MJPEG, MPEG-4 Part 2 or Windows Media clips. | Leave the ZIP intact. Up to 32 MiB, five minutes and 1920 × 1080. H.264 and AAC depend on your browser. |
 | [Voice · 31.9 MiB](https://begonebot.github.io/MunchKit/MunchKit-Voice.pack) | [Transcribe audio and video](https://begonebot.github.io/MunchKit/#transcribe-audio-video) using multilingual Whisper tiny. Edit passages, save TXT, SRT or VTT, or print a PDF. | Use a browser-readable track up to 5 minutes and 64 MiB. Compare the draft and approximate timestamps with the recording. |
 
 ## What’s included
@@ -54,9 +60,22 @@ Use the category buttons or search for a task. Try **PDF to JPG**, **compress PD
 
 The [catalog fixture](tests/catalog.json) lists every card. Several related actions live in one editor. [Jellykit](https://jellykit.site/) and [xfiles](https://xfiles.tech/) provided inspiration for MunchKit’s original implementation.
 
+### Choose the right editor
+
+| Task | Where to start | What the copy contains |
+| --- | --- | --- |
+| Correct a visible line or fill a blank | [PDF editor](https://begonebot.github.io/MunchKit/#pdf-editor) | Pick a simple horizontal line or drag a region. Position the replacement and check each page. The output is a new image-only PDF with no selectable text or live links. |
+| Add comments and highlights | [Annotate PDF](https://begonebot.github.io/MunchKit/#annotate-pdf) | Text labels, highlights, boxes and sticky notes on the document. |
+| Finish a form | [Flatten PDF forms](https://begonebot.github.io/MunchKit/#flatten-pdf-forms) | Form fields only keeps the page text. Image-only pages includes visible markup but drops searchable text, links and popup comments. |
+| Prepare several images | [Batch image converter](https://begonebot.github.io/MunchKit/#batch-image-converter) | Apply a rotation, mirror or center crop to up to 60 images. Preview the first image and export successful conversions as a ZIP or one PDF. |
+| Fit an application photo | [Print photo](https://begonebot.github.io/MunchKit/#print-photo) | Enter the dimensions, DPI and KB limit from your form. Add an optional name and date or fit a signature on white. Review the actual crop and output size. Presets describe dimensions only. |
+| Share a screenshot | [Picture frame](https://begonebot.github.io/MunchKit/#picture-frame) | Choose Browser under Shape for a light or dark window. The address is a label and never opens a page. |
+| Make a beat | [Music sequencer](https://begonebot.github.io/MunchKit/#music-sequencer) | Set the tempo, program 16 steps and export up to eight bars of WAV audio. |
+| Save a ringtone | [Ringtone maker](https://begonebot.github.io/MunchKit/#ringtone-maker) | Trim 0.25 to 29.8 seconds and add fades. WAV and MP3 work locally. M4R requires an AAC encoder. Phone installation is outside the desktop workflow. |
+
 ### File and format limits
 
-- **PDF** tools have individual limits. Most viewers and converters take up to 16 MiB. Rewriting can affect forms and signatures. Compress PDF and Mask PDF create image-only pages. Check every page before sharing. Annotation and visual signatures do not redact underlying content.
+- **PDF** tools have individual limits. Most viewers and converters take up to 16 MiB. Rewriting can affect forms and signatures. PDF editor, Compress PDF, Mask PDF and image-only flattening create page images. PDF editor and image-only flattening take up to 40 pages, 16 MiB in and 48 MiB out. Check the result before sharing. Treat edits, visual signatures and annotations as presentation changes. Use a dedicated redaction workflow for confidential content.
 - **Passwords** apply to a new PDF copy. Only change or remove a password you know on an unrestricted PDF you can edit. Restrictions on new copies depend on reader support. File and text encryption use a separate MunchKit AES-GCM format with a random salt and IV. Keep the passphrase and original extension separately.
 - **Office** conversions are purpose-specific. DOC and DOCX yield editable body paragraphs. Review hidden or tracked text before export. The PDF output uses Western European fonts. PDF to Word reflows text, slides contain page images and table extraction needs review. Excel export reads stored cell values without calculating formulas. CSV output escapes formula-like cells.
 - **Pictures** can lose EXIF, location and credit fields when re-encoded. Use MunchTag when you need to preserve the image stream and edit attribution. PNG compressor supports non-interlaced still PNGs up to 8 bits per channel, 6 megapixels and 24 MiB. Reducing the palette or dimensions requires explicit selection.
@@ -75,7 +94,8 @@ Open [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) and choose
 | Include a diagram or handwritten answer | Choose **Add card**. Attach a screenshot of each side and crop it. For a PDF, take a screenshot of the relevant area first. Picture answers are self-graded. |
 | Practice by keyboard | Space reveals a flashcard, Left marks it missed and Right marks it correct. Use number keys for multiple choice. Enter checks a written answer. You can correct the grade yourself. |
 | Listen | **Listen** appears when the browser reports a local speech voice. It reads the visible side only. |
-| Save for tomorrow | **Save set** downloads a JSON file with the class, cards, completed grades and review date. Choose **New set** and **Open file** to restore it as a separate set. |
+| Save for tomorrow | **Save set** downloads a JSON file with the class, cards, completed grades and review date. Choose **New set** and **Open file** to restore it as a separate set. Unsubmitted answers and incomplete cards stay out of this export. |
+| Recover unsaved work | When two tabs conflict, choose **Keep as new set** to keep both versions. **Download private recovery** saves the current set with unfinished answers, drafts and pictures. Keep this file private. Restore the JSON with **Open file**. |
 | Keep the first mistakes | **Save missed set** saves a fresh deck of the original misses, including those you later corrected. Text-only misses can also be downloaded as CSV. Choose JSON for an exact backup. |
 | Practice on paper | **Print practice test** opens the browser print dialog. Print or save as PDF. The answer key starts on a separate page. |
 
@@ -129,15 +149,16 @@ npm test
 
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
-Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Browser tests use disposable offline contexts and synthetic files. They open the entire catalog and verify downloads and privacy. To install Playwright WebKit separately, use `npx playwright-core install webkit`.
+Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Browser tests use disposable offline contexts and synthetic files. They open every tool, test exported files, exercise two-tab recovery in an isolated local study library and check that offline copies omit private input. To install Playwright WebKit separately, use `npx playwright-core install webkit`.
 
-To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
+To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
 
 ## Credits
 
 MunchKit’s original code is MIT licensed. Third-party components retain their licenses, recorded in [credits](docs/credits.txt) or in the relevant pack. The app uses the [LAME](https://lame.sourceforge.io/) MP3 encoder through [@breezystack/lamejs 1.2.7](https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7), licensed under [LGPL 3.0](licenses/LGPL-3.0.txt) with [GPL 3.0](licenses/GPL-3.0.txt).
 
 - [JavaScript encoder source and build files](docs/lamejs-1.2.7-source.zip) come from the [exact upstream revision](https://github.com/shijinyu/lamejs/tree/1fb0ef5fa177413107e2e107d054a9b994e3f79c). The bundled ES module is unmodified. You can modify, debug and replace this module. After installing MunchKit dependencies, replace `node_modules/@breezystack/lamejs/dist/lamejs.js` with a compatible build, run `npm run build` and open the rebuilt HTML. The source package builds with pnpm and Vite.
+- The optional [legacy video decoder](docs/munchkit-legacy-video-v1.zip) uses FFmpeg 9.1 under LGPL-2.1-or-later. The [matching source archive](docs/munchkit-legacy-video-v1-source.zip) includes notices, build steps and instructions to replace the decoder locally.
 - The remux worker uses [Mediabunny 1.66.8](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz). Its unmodified source is under MPL 2.0. See [the notice](src/remux/NOTICE.txt).
 
 ## Research

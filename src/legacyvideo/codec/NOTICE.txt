@@ -1,0 +1,25 @@
+MunchKit Legacy Video v1
+
+The optional decoder uses unmodified libraries from FFmpeg 9.1
+(https://ffmpeg.org/), copyright 2000–2026 Fabrice Bellard and the FFmpeg
+contributors, under the GNU Lesser General Public License version 2.1 or
+later. The bridge.c wrapper is available under the same terms. FFmpeg is a
+trademark of Fabrice Bellard. This software is based in part on the work
+of the Independent JPEG Group.
+
+Download the matching source, license texts, build and relinking instructions
+https://begonebot.github.io/MunchKit/munchkit-legacy-video-v1-source.zip
+
+The pack contains the decoder and third-party notices. The FFmpeg build
+disables network protocols, GPL, nonfree, version 3 and external codec
+libraries. The decoder uses memory-only input. The browser provides its
+own H.264/AAC encoders. Mediabunny handles MP4 output in the app.
+
+The decoder links the WASI SDK 35 runtime. See licenses/ in the pack for
+wasi-libc (MIT option, including cloudlibc, musl, musl-fts and public-domain
+dlmalloc by Doug Lea) and LLVM compiler-rt (Apache-2.0 with LLVM exceptions).
+The SDK is a build tool. Its license is included for reference.
+
+These components are supplied without warranty. You may modify, replace,
+relink and debug the libraries, including by reverse engineering for that
+purpose. See REBUILD.md in the source archive.

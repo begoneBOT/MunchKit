@@ -246,6 +246,10 @@ footer {
   align-content: start;
 }
 .card {
+  /* Keep offscreen work out of search layout. Remember measured card heights
+     so scrolling back to an already visited row stays stable. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 175px;
   border: 1px solid var(--line);
   background: var(--paper);
   border-radius: 18px;
@@ -1084,4 +1088,63 @@ dialog:has(.abi) {
 }
 .abi tr:hover {
   background: var(--soft);
+}
+
+.save-again {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 40px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+  text-decoration: none;
+  line-height: 1.25;
+  font-size: 13px;
+  font-weight: 650;
+  flex-shrink: 0;
+}
+.save-again:hover {
+  border-color: var(--hint);
+  color: var(--strong);
+}
+.save-again small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 142px;
+  font-size: 11px;
+  color: var(--hint);
+  font-weight: 400;
+}
+#save-offline small {
+  display: none;
+}
+@media (max-width: 720px) {
+  .save-again small {
+    display: none;
+  }
+  .save-again {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  nav:has(#save-offline:not([hidden])) .signature {
+    display: none;
+  }
+  .head:has(#save-result:not([hidden])) #symbol {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  nav:has(#save-offline:not([hidden])) {
+    width: 97%;
+    gap: 5px;
+  }
+  nav:has(#save-offline:not([hidden])) #offline {
+    display: none;
+  }
 }

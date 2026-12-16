@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PDFDocument, degrees, decodePDFRawStream } from "pdf-lib";
+import { PDFDocument, PDFName, degrees, decodePDFRawStream } from "pdf-lib";
 import { unzipSync } from "fflate";
 import { produce, signatureOrder } from "../src/pdfplus/engine.js";
 
@@ -159,6 +159,7 @@ test("Inspect PDF resource details, flatten forms and bound reads", async () => 
   const flat = await open({ action: "flatten" }, [
     new File([await form.save()], "form.pdf"),
   ]);
+  assert.equal(flat.catalog.has(PDFName.of("AcroForm")), false);
   assert.equal(flat.getForm().getFields().length, 0);
   assert.match(content(flat.getPage(0)), / Do/);
   await assert.rejects(

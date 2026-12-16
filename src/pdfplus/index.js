@@ -1,3 +1,4 @@
+import { flattenJob, imageMode } from "./flatten.js";
 const cards = [
   [
     "organize",
@@ -80,8 +81,8 @@ const cards = [
     "flatten",
     "Flatten PDF forms",
     "file-output",
-    "Turn filled form fields into page content.",
-    "acroform",
+    "Flatten fields or render all pages as images.",
+    "acroform flatten annotations markup rasterize image only",
   ],
 ];
 
@@ -346,11 +347,26 @@ export function registerPDF(kit) {
           note(
             "Select up to 20 PDFs. Reports list detected resources and stored streams. Inline graphics and colors specified in drawing commands may be absent.",
           );
-        if (action === "flatten")
-          note(
-            "Save a copy of filled standard forms. Check every value afterward. Other annotations remain editable.",
-          );
-        if (picker)
+        let rendering, stop;
+        if (action === "flatten") {
+          const mode = control("mode", "Flatten mode", [
+            "Form fields only",
+            imageMode,
+          ]);
+          const explanation = note("");
+          const limits = note("");
+          mode.onchange = () => {
+            const images = mode.value === imageMode;
+            explanation.textContent = images
+              ? "All pages become JPEG images. Visible markup and common field appearances are painted into the page. Popup notes, links, interactivity and selectable text are lost. Missing fonts or unusual widgets may change the result. Check every page."
+              : "Save a copy of filled standard forms. Check every value afterward. Other annotations remain editable.";
+            limits.textContent = images
+              ? "Trusted, unsigned, unencrypted PDFs up to 16 MiB and 40 pages. Up to 144 dpi and 48 MiB output. XFA forms are unsupported."
+              : "Use trusted, unencrypted PDFs up to 32 MiB and 1,000 pages. Digital signature fields and XFA forms are unsupported.";
+          };
+          mode.onchange();
+          kit.onClose(() => rendering?.cancel());
+        } else if (picker)
           note(
             "Use trusted, unencrypted PDFs up to 32 MiB and 1,000 pages total." +
               (action === "inspect"
@@ -380,6 +396,19 @@ export function registerPDF(kit) {
             ];
             controls.forEach((el) => (el.disabled = true));
             try {
+              if (action === "flatten" && options.mode === imageMode) {
+                rendering = flattenJob(kit, alive);
+                stop.hidden = false;
+                const result = await rendering.run(input[0]);
+                if (!alive() || rendering.cancelled || !result) return;
+                download("MunchKit-image-only.pdf", result.blob);
+                status(
+                  "Image-only PDF ready · " +
+                    result.dpi +
+                    " dpi minimum · Check every page.",
+                );
+                return;
+              }
               const { produce } = await import("./engine.js");
               const result = await produce(input, options, () => {
                 if (!alive()) throw Error("Closed.");
@@ -397,10 +426,24 @@ export function registerPDF(kit) {
                 report ? "Report ready." : zip ? "ZIP ready." : "PDF ready.",
               );
             } finally {
+              if (stop) stop.hidden = true;
+              rendering = undefined;
               controls.forEach((el) => (el.disabled = false));
             }
           },
         );
+        if (action === "flatten") {
+          stop = button(
+            "Cancel rendering",
+            () => {
+              rendering?.cancel();
+              status("Rendering cancelled.");
+            },
+            work,
+            "secondary",
+          );
+          stop.hidden = true;
+        }
         if (action === "inspect") {
           report = output("MunchKit-PDF-report.txt");
           picker.onchange = () => {

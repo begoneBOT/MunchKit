@@ -1,7 +1,11 @@
+import { saveTarget } from "./downloads.js";
 import { packLink } from "./packs.js";
 import * as visionPack from "./vision/pin.js";
 import * as ocrPack from "./ocr/pin.js";
 import * as voicePack from "./transcript/pin.js";
+import * as narrationPack from "./narration/pin.js";
+import * as legacyVideoPack from "./legacyvideo/pin.js";
+import { registerLegacyVideo } from "./legacyvideo/index.js";
 import { registerRemux } from "./remux/index.js";
 import { registerPNGTool } from "./pngtool/index.js";
 import { intent, normalize, prefill } from "./find.js";
@@ -26,12 +30,14 @@ import { registerVideo } from "./video/index.js";
 import { registerArt } from "./artwork/index.js";
 import { registerFiles } from "./bench/files.js";
 import { registerSound } from "./sound/index.js";
-import { registerPictures } from "./pictures/index.js";
+import { registerPictures, registerSocialCrop } from "./pictures/index.js";
 import { registerPDF } from "./pdfplus/index.js";
 import { registerCrypto } from "./bench/crypto.js";
 import { registerWriting } from "./bench/text.js";
 import { openPDF } from "./bench/engines.js";
 import { syscalls } from "./syscall.js";
+import { registerPDFEditor } from "./pdfedit/index.js";
+import { registerMedia } from "./media.js";
 import { mountRouter } from "./route.js";
 import { encodeLimited } from "./encode-limit.js";
 import { mountTag } from "./tag/editor.js";
@@ -135,8 +141,9 @@ import {
   color,
 } from "./core.js";
 
-// Capture the bundled app once, before any inputs, preferences or generated results exist.
-const offlineHTML = "<!doctype html>" + document.documentElement.outerHTML;
+// Keep a detached, pristine copy before mounting tools. Serialize the large
+// embedded engines only when requested. Never serialize the user's live DOM.
+const offlineShell = document.documentElement.cloneNode(true);
 const icons = {
   ShieldCheck,
   Moon,
@@ -401,12 +408,10 @@ function button(name, fn, parent = work, cls = "primary") {
   };
   return b;
 }
+const saveDialog = saveTarget($("#save-result"));
+const saveHome = saveTarget($("#save-offline"));
 function download(name, blob) {
-  const a = document.createElement("a");
-  a.download = name;
-  a.href = URL.createObjectURL(blob);
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  (dlg.open ? saveDialog : saveHome).save(name, blob);
 }
 function output(filename = "result.txt") {
   const box = field("Result", "area");
@@ -673,12 +678,10 @@ function imageTool(type) {
       );
     }
     width.max = 12000;
-    let rotation, mark, frame, adjust;
+    let rotation, mark, adjust;
     if (type === "rotate")
       rotation = field("Clockwise degrees", ["90", "180", "270"]);
     if (type === "mark") mark = field("Watermark", "text", "Munch");
-    if (type === "crop")
-      frame = field("Center crop", ["1:1", "4:5", "16:9", "9:16"]);
     if (type === "edit") {
       adjust = ["Brightness", "Contrast", "Saturation"].map((name) => {
         const x = field(name, "range");
@@ -698,7 +701,6 @@ function imageTool(type) {
       id = session;
     let bitmap,
       pending,
-      customWidth = false,
       version = 0;
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", "Image preview");
@@ -723,7 +725,7 @@ function imageTool(type) {
     function layout() {
       return imageLayout(
         bitmap,
-        frame?.value,
+        undefined,
         number(width, 1, 12000, true),
         Number(rotation?.value || 0),
       );
@@ -799,7 +801,7 @@ function imageTool(type) {
       }
     }
     function defaultWidth() {
-      const native = imageLayout(bitmap, frame?.value).W;
+      const native = imageLayout(bitmap).W;
       width.value = type === "resize" ? Math.min(1200, native) : native;
     }
     for (const control of [
@@ -809,7 +811,6 @@ function imageTool(type) {
       format,
       rotation,
       mark,
-      frame,
       ...(adjust || []),
     ].filter(Boolean)) {
       control.oninput = () => {
@@ -817,8 +818,6 @@ function imageTool(type) {
         status();
         quality.disabled = format.value === "PNG";
         if (!bitmap) return;
-        if (control === width) customWidth = true;
-        if (control === frame && !customWidth) defaultWidth();
         // Quality only affects encoding. Batch all other edits once per frame.
         if (control !== quality && control !== limit && !pending)
           pending = requestAnimationFrame(preview);
@@ -839,7 +838,6 @@ function imageTool(type) {
           return;
         }
         bitmap = img;
-        customWidth = false;
         status();
         defaultWidth();
         preview();
@@ -924,6 +922,36 @@ function imageTool(type) {
     });
   };
 }
+// Each tool owns only the current dialog. Clean up media, workers and object URLs on exit.
+const cleanups = [];
+const kit = {
+  openPDF,
+  textFile: (name, text) =>
+    download(name, new Blob([text], { type: "text/plain;charset=utf-8" })),
+  tool,
+  work,
+  field,
+  files,
+  selected,
+  node,
+  button,
+  line,
+  download,
+  status,
+  output,
+  live,
+  transform,
+  number,
+  decodePhoto,
+  onClose(fn) {
+    cleanups.push(fn);
+  },
+  active() {
+    const owner = session;
+    return () => session === owner;
+  },
+};
+
 tool(
   "Image compressor",
   "Images",
@@ -1294,14 +1322,7 @@ tool(
   "Change width and keep proportions.",
   imageTool("resize"),
 );
-tool(
-  "Social crop",
-  "Images",
-  "ratio",
-  "Crop to square, story or feed size.",
-  imageTool("crop"),
-  "image",
-);
+registerSocialCrop(kit);
 tool(
   "Rotate photo",
   "Images",
@@ -1741,35 +1762,6 @@ tool(
     });
   },
 );
-// Each tool owns only the current dialog. Clean up media, workers and object URLs on exit.
-const cleanups = [];
-const kit = {
-  openPDF,
-  textFile: (name, text) =>
-    download(name, new Blob([text], { type: "text/plain;charset=utf-8" })),
-  tool,
-  work,
-  field,
-  files,
-  selected,
-  node,
-  button,
-  line,
-  download,
-  status,
-  output,
-  live,
-  transform,
-  number,
-  decodePhoto,
-  onClose(fn) {
-    cleanups.push(fn);
-  },
-  active() {
-    const owner = session;
-    return () => session === owner;
-  },
-};
 registerWriting(kit);
 registerCrypto(kit);
 registerPDF(kit);
@@ -1797,6 +1789,19 @@ registerTranscript(kit);
 registerVision(kit);
 registerPNGTool(kit);
 registerRemux(kit);
+registerLegacyVideo(kit);
+registerMedia(kit, (preset, file) => {
+  // Only transfer explicitly picked files in memory. A stale close event cannot
+  // clear the next tool, and the URL never contains a filename or setting.
+  const target = tools.find((t) => t.title === preset.title);
+  if (!target) throw Error("Conversion unavailable.");
+  const transfer = new DataTransfer();
+  transfer.items.add(file);
+  dlg.close();
+  openTool(target, false, preset);
+  receiveFiles(new Event("drop"), transfer);
+});
+registerPDFEditor(kit);
 // Additional tool registrations
 function receiveFiles(event, transfer) {
   const picker = work.querySelector('input[type="file"]:not([hidden])');
@@ -1853,6 +1858,7 @@ let disposeWorkspace;
 let current = null,
   releasePreview;
 function cleanTool() {
+  saveDialog.clear();
   for (const release of cleanups.splice(0)) {
     try {
       release();
@@ -1975,7 +1981,12 @@ $("#home").onclick = () => {
   clearFilters();
 };
 function saveOffline() {
-  download("MunchKit.html", new Blob([offlineHTML], { type: "text/html" }));
+  download(
+    "MunchKit.html",
+    new Blob(["<!doctype html>", offlineShell.outerHTML], {
+      type: "text/html",
+    }),
+  );
 }
 $("#offline").onclick = saveOffline;
 $("#about").onclick = () =>
@@ -1995,11 +2006,21 @@ $("#about").onclick = () =>
       node("summary", "Optional offline downloads", "", packs);
       node(
         "p",
-        "These packs are separate from the HTML file. Save the ones you need, then select the downloaded file inside its tool. Each pack is verified locally and stays available until you forget it or reload the tab.",
+        "These packs are separate from the HTML file. Save the ones you need, then select the downloaded file inside its tool. Each tool checks its pack locally. Keep your downloads for the next time you open the app.",
         "",
         packs,
       );
       for (const [label, pin, features] of [
+        [
+          "legacy video",
+          legacyVideoPack,
+          "Convert supported AVI and WMV clips to MP4. Keep the ZIP intact.",
+        ],
+        [
+          "narration",
+          narrationPack,
+          "Export English text or selectable PDF pages as spoken WAV files.",
+        ],
         ["OCR", ocrPack, "Read English and Hindi from images and PDF scans."],
         [
           "vision",

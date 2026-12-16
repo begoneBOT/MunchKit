@@ -72,6 +72,8 @@
   "Split image",
   "Image details",
   "Image to ASCII",
+  "Music sequencer",
+  "Ringtone maker",
   "Audio trimmer",
   "Audio volume",
   "Normalize audio",
@@ -184,5 +186,8 @@
   "Object detector",
   "Upscale image",
   "PNG compressor",
-  "Remux video"
+  "Remux video",
+  "AVI and WMV to MP4",
+  "Media converter",
+  "PDF editor"
 ]

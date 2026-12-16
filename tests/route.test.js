@@ -34,6 +34,7 @@ test("file suggestions keep input order and separate batches by signature", asyn
     "ID card to PDF",
     "Compare images",
     "Photo layouts",
+    "Image details",
     "Photos to reel",
     "GIF maker",
     "Batch image converter",
@@ -135,4 +136,38 @@ test("PNG never retries lossy quality and unsupported codecs signal fallback", a
     (await encodeLimited(encode, "image/webp", 82, 3000, () => true)).blob.type,
     "image/png",
   );
+});
+
+test("Legacy video suggestions check both the signature and the file extension", async () => {
+  const asf = Uint8Array.of(
+    0x30,
+    0x26,
+    0xb2,
+    0x75,
+    0x8e,
+    0x66,
+    0xcf,
+    0x11,
+    0xa6,
+    0xd9,
+    0x00,
+    0xaa,
+  );
+  const avi = "RIFF0123AVI ";
+  const pick = async (name, bytes) =>
+    (await suggest([new File([bytes], name)])).names;
+  for (const [name, data] of [
+    ["clip.AVI", avi],
+    ["demo.wmv", asf],
+    ["demo.ASF", asf],
+  ]) {
+    assert.equal((await pick(name, data))[0], "AVI and WMV to MP4");
+  }
+  for (const [name, data] of [
+    ["clip.avi", asf],
+    ["demo.wmv", avi],
+    ["test.asf", "not a clip"],
+  ]) {
+    assert.ok(!(await pick(name, data)).includes("AVI and WMV to MP4"));
+  }
 });

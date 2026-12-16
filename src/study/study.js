@@ -1,5 +1,12 @@
 import { importPanel } from "./import.js";
-import { describe, openStore, writer, unavailable } from "./storage.js";
+import { packRecovery } from "./recovery.js";
+import {
+  describe,
+  openStore,
+  writer,
+  unavailable,
+  conflict,
+} from "./storage.js";
 import { reviewLabel } from "./review.js";
 import { attachImage } from "./capture.js";
 import { printPractice } from "./print.js";
@@ -49,17 +56,27 @@ let settings = {},
 const temporary = new Map(),
   directory = new Map();
 let lastWrite = Promise.resolve();
+function newId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(3))).join("-");
+}
+function snapshotOf(id) {
+  return { id, deck, draft, paste, prefs, subject, settings };
+}
 function checkpoint() {
-  active ||= Array.from(crypto.getRandomValues(new Uint32Array(3))).join("-");
-  const snapshot = { id: active, deck, draft, paste, prefs, subject, settings };
+  active ||= newId();
+  const snapshot = snapshotOf(active);
   const previous = directory.get(active);
   if (deck || draft || paste) directory.set(active, describe(active, snapshot));
   else directory.delete(active);
-  if (persist) {
+  // An older library revision cannot become current by retrying each keypress.
+  // Leave the recovery buttons stable while the user finishes typing.
+  if (persist && statusText === conflict) showStatus?.();
+  else if (persist) {
     const next = persist(snapshot);
     lastWrite = Promise.all([lastWrite, next]).then(() => {});
   } else if (directory.has(active)) temporary.set(active, snapshot);
   else temporary.delete(active);
+  if (!persist) showStatus?.();
   const current = directory.get(active);
   if (
     !previous ||
@@ -84,6 +101,13 @@ function loadState({ id, state }) {
         : "Autosave ready in this browser",
     );
 }
+function useDatabase(db) {
+  database?.close();
+  database = db;
+  directory.clear();
+  for (const [id, item] of db.library) directory.set(id, item);
+  persist = writer(db.write, status);
+}
 function restore() {
   if (loading) return loading;
   try {
@@ -94,9 +118,7 @@ function restore() {
   }
   return (loading = openStore()
     .then((db) => {
-      database = db;
-      for (const [id, item] of db.library) directory.set(id, item);
-      persist = writer(db.write, status);
+      useDatabase(db);
       loadState(db.initial);
     })
     .catch(() => status(unavailable, true)));
@@ -180,7 +202,9 @@ export function mountStudy(host, download) {
     changing = (async () => {
       await lastWrite;
       if (database && warning)
-        throw Error("Save a backup and reload before switching sets.");
+        throw Error(
+          "Protect your changes with the recovery options above before reloading.",
+        );
       const target = database
         ? await database.select(id)
         : { id, state: temporary.get(id) || {} };
@@ -190,6 +214,9 @@ export function mountStudy(host, download) {
       await changing;
       find.value = "";
       ready();
+    } catch (error) {
+      if (error.message === conflict) status(conflict, true);
+      throw error;
     } finally {
       window.removeEventListener("beforeunload", guardSwitch);
       workspace.inert = false;
@@ -200,9 +227,32 @@ export function mountStudy(host, download) {
   root.setAttribute("aria-label", "Study set");
   const indicator = el(root, "small", "", "sr-save");
   indicator.setAttribute("role", "status");
+  const recovery = el(root, "div", "", "sr-recovery");
+  const explanation = el(recovery, "p");
+  const actions = row(recovery);
+  const keep = btn(actions, "Keep as new set", keepSeparate, "primary");
+  const local = btn(actions, "Download private recovery", () => {
+    download("MunchRecall-private.json", packRecovery(snapshotOf(active)));
+    announce(
+      "Keep this file private. After reloading, use Open file in a new set to restore unfinished work.",
+    );
+  });
   showStatus = () => {
     indicator.textContent = statusText;
     indicator.classList.toggle("warning", warning);
+    const hasWork = !!(deck || draft || paste);
+    recovery.hidden = !warning;
+    keep.hidden = !hasWork || statusText !== conflict;
+    local.hidden = !hasWork;
+    actions.hidden = !hasWork;
+    explanation.textContent = hasWork
+      ? (keep.hidden
+          ? ""
+          : "Keep a separate copy in this browser or download a file before reloading. ") +
+        "Private recovery includes this set’s drafts, images and unfinished answers. Keep the file private."
+      : statusText === conflict
+        ? "Reload this page to see the latest saved sets."
+        : "Download a recovery file before leaving once you add work.";
   };
   const dialog = host.closest("dialog");
   let pictures = [],
@@ -216,6 +266,63 @@ export function mountStudy(host, download) {
     note.classList.toggle("warning", error);
     if (error) note.scrollIntoView?.({ block: "nearest" });
   };
+  async function keepSeparate() {
+    if (changing) return;
+    if (
+      pictures.some((x) => x.busy()) ||
+      root.querySelector(".picture-crop:not([hidden])")
+    )
+      throw Error("Finish the image change before saving a copy.");
+    const guard = (event) => waitForSave(event);
+    window.addEventListener("beforeunload", guard);
+    workspace.inert = true;
+    changing = (async () => {
+      await lastWrite;
+      if (!warning || statusText !== conflict || !(deck || draft || paste))
+        return false;
+      // Read the latest revision and save under a fresh ID. A racing write
+      // still aborts the transaction. Never retry against the original key.
+      const fresh = await openStore();
+      try {
+        const id = newId();
+        if (fresh.library.has(id)) throw Error("Try saving the copy again.");
+        const snapshot = snapshotOf(id);
+        if (deck)
+          snapshot.deck = {
+            ...deck,
+            title: (deck.title.trim() || "Study set").slice(0, 113) + " (copy)",
+          };
+        await fresh.write(snapshot);
+        useDatabase(fresh);
+        active = id;
+        deck = snapshot.deck;
+        status("Saved in this browser");
+        return true;
+      } catch (error) {
+        fresh.close();
+        throw error;
+      }
+    })();
+    try {
+      const copied = await changing;
+      if (copied && !disposed) {
+        find.value = "";
+        ready();
+        if (deck?.round && !done(deck) && !draft) question();
+        announce(
+          "Saved a separate copy. The newer version is still in your library.",
+        );
+      }
+    } catch {
+      throw Error(
+        "Could not save a separate copy. Download private recovery before reloading.",
+      );
+    } finally {
+      changing = null;
+      window.removeEventListener("beforeunload", guard);
+      workspace.inert = false;
+    }
+  }
   function clear() {
     pictures.forEach((x) => x.dispose());
     pictures = [];
@@ -225,7 +332,8 @@ export function mountStudy(host, download) {
   }
   function reset() {
     clear();
-    root.replaceChildren(indicator);
+    root.replaceChildren(indicator, recovery);
+    showStatus();
     announce();
     dialog.scrollTop = 0;
   }
@@ -411,11 +519,23 @@ export function mountStudy(host, download) {
         announce("Reading file…");
         try {
           const next = await loadStudyFile(f);
-          if (
-            !disposed &&
-            screen === before &&
-            (!paste ||
-              window.confirm("Replace your pasted draft with this file?"))
+          if (disposed || screen !== before) return;
+          if (next.recovery) {
+            // Open a private backup as a new entry. Existing drafts keep their IDs.
+            await lastWrite;
+            if (disposed || screen !== before) return;
+            if (database && warning)
+              throw Error(
+                "Protect your changes and reload before restoring a recovery file.",
+              );
+            loadState({ id: null, state: next.recovery });
+            checkpoint();
+            ready();
+            if (deck?.round && !done(deck) && !draft) question();
+            announce("Restored into a separate set.");
+          } else if (
+            !paste ||
+            window.confirm("Replace your pasted draft with this file?")
           )
             enter(next);
         } catch (e) {
@@ -428,7 +548,7 @@ export function mountStudy(host, download) {
       el(
         root,
         "p",
-        "Use MunchRecall JSON to restore progress and pictures, or CSV, TSV or TXT to start a new set.",
+        "Open a MunchRecall study or recovery JSON file. Use CSV, TSV or TXT for a new list.",
       );
     }
     el(
@@ -670,7 +790,7 @@ export function mountStudy(host, download) {
     el(
       root,
       "small",
-      "Save set downloads a backup. New set keeps your other sets in the library.",
+      "Save set includes cards and graded progress. Unsubmitted answers stay in this browser. New set keeps your other sets.",
       "sr-help",
     );
     focus(bar.firstElementChild);

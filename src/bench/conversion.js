@@ -13,7 +13,7 @@ export function pcm(samples) {
   }
   return out;
 }
-async function mp3(clip, kbps, active, progress) {
+export async function mp3(clip, kbps, active, progress) {
   const { Mp3Encoder } = await library("mp3");
   const encoder = new Mp3Encoder(clip.length, rate, kbps);
   const size = clip[0].length,

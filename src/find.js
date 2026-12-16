@@ -51,10 +51,7 @@ shortcut(
   "Clean image copy",
   "strip image metadata|remove exif|strip exif|remove gps|remove photo metadata",
 );
-shortcut(
-  "Photo captions",
-  "meme editor|caption image|add name and date to photo|meme maker",
-);
+shortcut("Photo captions", "meme editor|caption image|meme maker");
 shortcut(
   "Image details",
   "image viewer|image dimensions|image palette|image size",
@@ -66,10 +63,22 @@ shortcut(
 );
 shortcut("Image converter", "convert image");
 shortcut("Social crop", "crop image");
+shortcut("Picture frame", "border image|round image");
 shortcut(
   "Picture frame",
-  "screenshot studio|border image|round image|transform images",
+  "screenshot studio|browser screenshot|screenshot frame",
+  { Shape: "Browser" },
 );
+shortcut(
+  "Batch image converter",
+  "transform images|batch rotate|rotate images|batch crop|batch flip",
+);
+shortcut("Batch image converter", "flip images horizontally|mirror images", {
+  Mirror: "Horizontal",
+});
+shortcut("Batch image converter", "flip images vertically", {
+  Mirror: "Vertical",
+});
 shortcut("Picture frame", "circle image|circle crop|crop circle", {
   Shape: "Circle",
 });
@@ -82,7 +91,7 @@ shortcut("Signature studio", "signature from photo|signature from image", {
 });
 shortcut(
   "Print photo",
-  "exam photo resizer|passport size photo maker|ssc photo resize|upsc photo resize|ibps photo signature resize|neet photo resizer|jee main photo resizer|left thumb impression resize|resize image units",
+  "add name and date to photo|photo with date|exam photo resizer|passport size photo maker|ssc photo resize|upsc photo resize|ibps photo signature resize|neet photo resizer|jee main photo resizer|left thumb impression resize|resize image units",
 );
 shortcut("Print photo", "image dpi changer|change dpi", {
   Output: "Set DPI only",
@@ -92,9 +101,9 @@ shortcut("Print photo", "passport photo maker a4|passport photo a4", {
 });
 shortcut("Print photo", "resize image in cm", { Units: "cm" });
 shortcut("Print photo", "signature resize 140x60|140x60", {
-  Units: "px",
-  Width: 140,
-  Height: 60,
+  "Size preset": "140 × 60 px",
+  Framing: "Fit on white",
+  Format: "JPEG",
 });
 shortcut(
   "Favicon maker",
@@ -153,7 +162,14 @@ shortcut("Protect PDF", "restrict pdf|restrict pdf editing", {
 });
 shortcut("Upscale image", "ai image upscaler|image upscaler|super resolution");
 shortcut("PDF properties", "pdf metadata|metadata pdf|edit pdf metadata");
-shortcut("Annotate PDF", "pdf editor|edit pdf|highlight pdf|add text to pdf");
+shortcut(
+  "Annotate PDF",
+  "highlight pdf|add text to pdf|add pdf comments|markup pdf",
+);
+shortcut(
+  "PDF editor",
+  "pdf editor|edit pdf|replace pdf text|replace text in pdf|edit scanned pdf|write on pdf",
+);
 shortcut(
   "Inspect PDFs",
   "pdf size analyzer|pdf structure|pdf page counter|pdf page size|pdf version|pdf fonts|pdf color spaces|pdf page count",
@@ -170,12 +186,19 @@ shortcut(
   "heic to pdf|heif to pdf|tiff to pdf|tif to pdf",
   { "Convert to": "PDF" },
 );
-shortcut("PDF read aloud", "pdf to audio|read pdf|listen to pdf");
-shortcut("Text to speech", "text to audio|read text aloud");
+shortcut("PDF read aloud", "pdf to audio|pdf to wav|read pdf|listen to pdf");
+shortcut("Text to speech", "text to audio|text to wav|read text aloud");
 shortcut("Sign PDF", "esign pdf|sign a pdf|pdf signature");
 shortcut("Mask PDF", "redact pdf|black out pdf");
 shortcut("Resize PDF", "margin pdf|pdf margins|change pdf size");
-shortcut("Flatten PDF forms", "flatten pdf");
+shortcut(
+  "Flatten PDF forms",
+  "flatten pdf|flatten annotations|flatten pdf markup|flatten pdf annotations",
+  { "Flatten mode": "Image-only pages" },
+);
+shortcut("Flatten PDF forms", "flatten form fields|flatten forms", {
+  "Flatten mode": "Form fields only",
+});
 shortcut("Split PDF to ZIP", "split pdf|split pdf zip");
 shortcut("Organize PDF", "odd even pdf|reorder pdf pages");
 choices("Organize PDF", "Action", {
@@ -240,14 +263,26 @@ shortcut("Unix time", "timestamp converter|unix timestamp");
 shortcut("Color picker", "color converter");
 shortcut("Gradient builder", "css gradient");
 shortcut("Audio inspector", "waveform viewer|audio spectrogram|inspect audio");
-shortcut("Audio trimmer", "mp3 cutter|ringtone maker|cut mp3|trim audio");
+shortcut("Audio trimmer", "mp3 cutter|cut mp3|trim audio");
 shortcut(
   "Voice cleanup",
   "noise reducer|remove background noise from audio|audio noise remover|voice enhancer",
 );
 shortcut("Pitch shifter", "audio pitch|change pitch");
 shortcut("Stereo to mono", "stereo mono");
-shortcut("Chime maker", "music sfx generator|sound effects");
+shortcut("Chime maker", "sound effects|sfx generator");
+shortcut(
+  "Music sequencer",
+  "music sfx generator|music generator|beat maker|drum machine",
+);
+shortcut(
+  "Ringtone maker",
+  "ringtone maker|make ringtone|custom ringtone|audio to m4r",
+);
+shortcut(
+  "Media converter",
+  "media converter|convert media|change format|file converter",
+);
 shortcut("Video color", "video enhancer");
 shortcut("Video editor", "cut video");
 shortcut("Video frame", "video frames|extract frames");
@@ -275,7 +310,11 @@ shortcut("Audio converter", "mp3 to wav", { Output: "WAV" });
 shortcut("GIF to video", "gif to mp4", { "Video format": "video/mp4" });
 shortcut("Remux video", "mov to mp4|mkv to mp4|convert mkv");
 shortcut("Remux video", "mp4 to mov", { "New container": "MOV" });
-shortcut("Convert video", "webm to mp4|avi to mp4", { Output: "MP4" });
+shortcut(
+  "AVI and WMV to MP4",
+  "avi to mp4|asf to mp4|wmv to mp4|convert wmv|convert avi|wmv|avi",
+);
+shortcut("Convert video", "webm to mp4", { Output: "MP4" });
 shortcut("Convert video", "mp4 to webm", { Output: "WEBM" });
 
 export function normalize(value) {

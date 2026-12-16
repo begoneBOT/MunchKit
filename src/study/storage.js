@@ -2,10 +2,10 @@ import { validateDeck } from "./engine.js";
 
 // Store screenshots once per card edit. A grade only changes the progress
 // record. The revision and both records commit together, even on quota errors.
-const conflict =
-  "Another tab saved a newer version. Use Save set to keep your changes, then reload.";
+export const conflict =
+  "Another tab saved newer work. Your changes here are unsaved.";
 export const unavailable =
-  "Autosave unavailable. Use Save set before leaving. Unsaved edits may be lost.";
+  "Autosave unavailable. Changes in this tab may be lost when you leave.";
 
 export function restoreState({ cards, progress }) {
   if (!progress) return {};
@@ -207,7 +207,18 @@ export async function openStore() {
     for (const [k, v] of next) library.set(k, v);
     savedCards = cards;
   }
-  return { initial: await select(null, true), write, select, library };
+  try {
+    return {
+      initial: await select(null, true),
+      write,
+      select,
+      library,
+      close: () => db.close(),
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 // Coalesce rapid edits while a transaction is pending. Never show a success

@@ -1,3 +1,12 @@
+import {
+  paintTransform,
+  planTransform,
+  turns,
+  mirrors,
+  ratios,
+  outputSize,
+} from "./transform.js";
+export { outputSize };
 import { PDFDocument } from "pdf-lib";
 import { openContainer } from "./containers.js";
 import { zipSync } from "fflate";
@@ -24,24 +33,6 @@ export function archiveName(name, index, ext) {
       .slice(0, 96) || "image";
   return String(index + 1).padStart(3, "0") + "-" + base + "." + ext;
 }
-export function outputSize(width, height, max) {
-  if (
-    width < 1 ||
-    height < 1 ||
-    width * height > 40000000 ||
-    Math.max(width, height) > 16000
-  )
-    throw Error("Use up to 40 megapixels and 16,000 pixels per side.");
-  const s = max ? Math.min(1, max / Math.max(width, height)) : 1;
-  const w = Math.max(1, Math.round(width * s)),
-    h = Math.max(1, Math.round(height * s));
-  if (w * h > 20000000 || Math.max(w, h) > 8192)
-    throw Error(
-      "Set a smaller maximum edge. Output limit is 20 MP and 8,192 px per side.",
-    );
-  return [w, h];
-}
-
 const svgError =
   "Choose a simple static SVG with plain shapes, paths and solid colors.";
 const ns = "http://www.w3.org/2000/svg";
@@ -171,7 +162,7 @@ export function registerPixConvert(kit) {
     "Batch image converter",
     "Images",
     "image-down",
-    "Convert photos, including HEIC and TIFF, to a ZIP or one PDF.",
+    "Rotate, crop and convert pictures to a ZIP or one PDF.",
     () => {
       const here = active(),
         picker = files(
@@ -204,6 +195,61 @@ export function registerPixConvert(kit) {
         "1 KB = 1,000 bytes. JPEG and PDF flatten transparency on white. PDFs use one JPEG per page in selection order. The KB limit applies to each picture, excluding PDF overhead. Only successful pictures are included. Original tags and credits are removed.",
         "file-hint",
       );
+      const options = line();
+      const turn = field("Rotate", turns, undefined, options);
+      const mirror = field("Mirror", mirrors, undefined, options);
+      const crop = field("Center crop", ratios, undefined, options);
+      const configure = () => ({
+        turn: turn.selectedIndex,
+        mirror: mirror.selectedIndex,
+        crop: crop.selectedIndex,
+        edge: optional(max, 8192),
+      });
+      const previewLine = line();
+      const previewButton = button(
+        "Preview first image",
+        async () => {
+          const [file] = selected(picker);
+          if (save.disabled)
+            throw Error("Wait for conversion or cancel first.");
+          invalidate();
+          const job = revision;
+          const settings = configure();
+          controller = new AbortController();
+          status("Preparing preview…");
+          let image;
+          try {
+            image = await loadSource(file, decodePhoto, controller.signal);
+            if (!here() || job !== revision) return;
+            const plan = planTransform(image, settings);
+            paintTransform(
+              preview,
+              image,
+              plan,
+              ["PDF", "JPEG"].includes(format.value),
+              960,
+            );
+            preview.hidden = false;
+            description.textContent =
+              plan.w + " × " + plan.h + " px · Layout before compression";
+            status();
+          } catch (err) {
+            if (here() && job === revision) throw err;
+          } finally {
+            image?.close?.();
+          }
+        },
+        previewLine,
+        "secondary",
+      );
+      const description = node("small", "", "file-hint", previewLine);
+      const preview = node("canvas");
+      preview.hidden = true;
+      preview.setAttribute("role", "img");
+      preview.setAttribute(
+        "aria-label",
+        "First picture after rotation, mirroring and cropping",
+      );
       const summary = node("p"),
         log = node("div");
       let revision = 0,
@@ -216,14 +262,19 @@ export function registerPixConvert(kit) {
             ? "Convert and save PDF"
             : "Convert and save ZIP";
         cancel.hidden = true;
+        previewButton.disabled = false;
         log.replaceChildren();
+        preview.hidden = true;
+        preview.width = 0;
+        description.textContent = "";
         summary.textContent = picker.files.length
           ? picker.files.length + " selected"
           : "";
         quality.disabled = format.value === "PNG";
         status();
       };
-      for (const el of [format, max, quality, cap]) el.oninput = invalidate;
+      for (const el of [format, max, quality, cap, turn, mirror, crop])
+        el.oninput = invalidate;
       picker.onchange = invalidate;
       onClose(() => {
         revision++;
@@ -240,11 +291,12 @@ export function registerPixConvert(kit) {
         const pdf = format.value === "PDF";
         const mime = pdf ? "image/jpeg" : "image/" + format.value.toLowerCase(),
           ext = mime === "image/jpeg" ? "jpg" : format.value.toLowerCase();
-        const edge = optional(max, 8192),
+        const settings = configure(),
           limit = optional(cap, 120000) * 1000,
           q = quality.disabled ? 100 : number(quality, 1, 100, true);
         controller = new AbortController();
         cancel.hidden = false;
+        previewButton.disabled = true;
         try {
           const doc = pdf ? await PDFDocument.create() : null;
           const archive = Object.create(null);
@@ -258,17 +310,9 @@ export function registerPixConvert(kit) {
             try {
               img = await loadSource(file, decodePhoto, controller.signal);
               if (!valid()) return;
-              const [w, h] = outputSize(img.width, img.height, edge);
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext("2d");
-              if (!ctx) throw Error("Choose a smaller edge.");
-              if (ext === "jpg") {
-                ctx.fillStyle = "white";
-                ctx.fillRect(0, 0, w, h);
-              }
-              ctx.imageSmoothingQuality = "high";
-              ctx.drawImage(img, 0, 0, w, h);
+              const plan = planTransform(img, settings);
+              const { w, h } = plan;
+              paintTransform(canvas, img, plan, ext === "jpg");
               const result = await encodeLimited(
                 (value) =>
                   new Promise((resolve) => canvas.toBlob(resolve, mime, value)),
@@ -349,7 +393,10 @@ export function registerPixConvert(kit) {
             );
           status(text, saved !== list.length);
         } finally {
-          if (valid()) cancel.hidden = true;
+          if (valid()) {
+            cancel.hidden = true;
+            previewButton.disabled = false;
+          }
         }
       });
       const cancel = button(
@@ -363,6 +410,6 @@ export function registerPixConvert(kit) {
       );
       cancel.hidden = true;
     },
-    "image converter to jpg jpeg webp png svg bmp heic heif tiff tif pdf ico avif gif size compress kb zip multiple convert",
+    "batch crop rotate flip mirror transform images image converter to jpg jpeg webp png svg bmp heic heif tiff tif pdf ico avif gif size compress kb zip multiple convert",
   );
 }

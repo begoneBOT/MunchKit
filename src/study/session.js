@@ -1,3 +1,4 @@
+import { readRecovery } from "./recovery.js";
 import { nextReview } from "./review.js";
 import Papa from "papaparse";
 import {
@@ -8,7 +9,8 @@ import {
   MAX_CARDS,
   MAX_IMAGES,
   parsePairs,
-  unpackDeck,
+  readDeck,
+  parseStudyJSON,
   MAX_DECK_CHARS,
 } from "./engine.js";
 
@@ -97,7 +99,12 @@ export async function loadStudyFile(file) {
   if (file.size > (backup ? MAX_DECK_CHARS : 5 * 1024 ** 2))
     throw Error("That file is too large. Try a smaller set.");
   const text = await file.text();
-  if (backup) return unpackDeck(text);
+  if (backup) {
+    const data = parseStudyJSON(text);
+    return data?.format === "munchkit-recovery"
+      ? { recovery: readRecovery(data) }
+      : readDeck(data);
+  }
   return deckOf(
     parsePairs(text),
     file.name

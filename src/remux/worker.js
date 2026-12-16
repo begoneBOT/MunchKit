@@ -1,5 +1,5 @@
 import { inspectFile, remux } from "./core.js";
-self.onmessage = async ({ data }) => {
+export async function runRemux(data) {
   try {
     const { file, destination, tags } = data;
     if (!destination) {
@@ -16,4 +16,4 @@ self.onmessage = async ({ data }) => {
         error.message?.slice(0, 300) || "Could not process this container.",
     });
   }
-};
+}

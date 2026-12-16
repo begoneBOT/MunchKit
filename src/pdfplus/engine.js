@@ -449,6 +449,11 @@ export async function produce(input, o, check = () => {}) {
       )
         throw Error("Signature fields are unsupported.");
       form.flatten();
+      if (form.getFields().length)
+        throw Error("Some form fields could not be flattened.");
+      // pdf-lib leaves an empty field tree. Removing it makes the copy
+      // unambiguously static for viewers that check only for /AcroForm.
+      src.catalog.delete(name("AcroForm"));
       result = src;
       break;
     }

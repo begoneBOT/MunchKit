@@ -6,6 +6,7 @@ The app registers one Study tool in `src/app.js`. The HTML bundle includes the s
 | --- | --- |
 | `engine.js` | Parse pairs, compare answers, shuffle indices and validate the versioned JSON format. No DOM dependencies. |
 | `storage.js` and `review.js` | Commit grades and changed cards atomically, reject stale tabs, and schedule local calendar reviews. |
+| `recovery.js` | Validate a private checkpoint containing the current set, unsent answer and drafts. Exclude other sets and database identifiers. |
 | `session.js` | Start a full round or retry, score attempts, apply edits and build exports. |
 | `study.js` | Mount and dispose the editor, overview, library and results. Guard against delayed file reads from old screens. |
 | `practice.js` and `dom.js` | Render one question, reveal its answer, and handle keyboard shortcuts and grading. Render user input with text nodes. |
@@ -23,6 +24,8 @@ A version 1 file has format `munchkit-study`, a title, optional subject and revi
 
 A full round uses all indices exactly once. Completing it records the missed indices. A retry uses only the most recent misses. It preserves the original list until the user starts over or changes the cards. For example, after 31 correct out of 40 and six corrections, the counters read 31/40, 6 and 3. The missed-set export still contains nine cards.
 
+A separate version 1 `munchkit-recovery` file preserves unfinished work. It is available only when autosave cannot commit. Treat this file as private. Restoring it validates cards, grade history and draft images through the same path as browser data and allocates a fresh local ID. If tabs conflict, **Keep as new set** also loads the latest directory and writes a new entry. A further concurrent change cancels the write and leaves the newer record intact.
+
 ## Release checks
 
 1. Run `npm run build` then `npm test` at the repository root. Commit the generated `docs/index.html` with source changes.
@@ -31,3 +34,4 @@ A full round uses all indices exactly once. Completing it records the missed ind
 4. Crop and attach separate question and solution pictures. Check the answer stays hidden until reveal. Print to PDF and verify a new page for the answer key.
 5. Save a clean HTML copy. Disconnect the network, reopen that copy and load the saved deck. Confirm switching tools cancels active speech. Absence of a local voice must leave the quiz usable.
 6. Open a browser profile with a version 1 set. Check migration, then start another class, type a partial written answer and switch sets. Reopen the browser and resume each. Delete one and verify that the other survives. Test custom Quizlet separators and a draft after reload.
+7. Run `npm run test:browser`. An isolated two-tab test checks stale writes, a local copy, private recovery, ordinary JSON privacy and the standalone HTML. Also check an incomplete Quizlet draft and an unfinished card with storage unavailable.

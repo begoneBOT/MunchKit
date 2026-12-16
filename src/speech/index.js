@@ -1,3 +1,4 @@
+import { mountNarration } from "../narration/index.js";
 import { extractPages } from "../reader/text.js";
 
 const speechLimit = 120000;
@@ -161,7 +162,7 @@ function reader(kit, pdf) {
         if (value.length > speechLimit)
           throw Error("Choose fewer pages to stay within 120,000 characters.");
         text.value = value;
-        status("Review the extracted text, then press Play.");
+        status("Review the extracted text before playback or WAV export.");
       } finally {
         picker.disabled = range.disabled = text.disabled = false;
         const doc = document;
@@ -204,7 +205,7 @@ function reader(kit, pdf) {
   const stop = button("Stop", () => player.stop(), actions, "secondary");
   node(
     "p",
-    "Playback only, up to 120,000 characters. Resume repeats the current word or short passage when word tracking is unavailable. Editing text or closing this tool stops playback.",
+    "System playback supports up to 120,000 characters. Resume repeats the current word or short passage when word tracking is unavailable. Editing text or closing this tool stops playback.",
   );
   let list = [];
   const player = speaker(api, (state, i, n, excerpt) => {
@@ -243,9 +244,11 @@ function reader(kit, pdf) {
     play.disabled = !list.length;
     availability.textContent = list.length
       ? "Only voices marked local by this browser are offered."
-      : "No local voices are available. Install a system voice or try another browser.";
+      : "No local playback voice is available. You can still export an English WAV below.";
   }
+  const cancelNarration = mountNarration(kit, text, () => player.stop());
   function reset() {
+    cancelNarration();
     player.stop();
     text.value = "";
     status();
@@ -631,17 +634,17 @@ export function registerSpeech(kit) {
     "Text to speech",
     "Audio",
     "audio-lines",
-    "Read text aloud using an available local voice.",
+    "Listen with a local voice or export an English WAV.",
     () => reader(kit, false),
-    "tts text to audio read aloud",
+    "tts text to wav text to audio read aloud",
   );
   kit.tool(
     "PDF read aloud",
     "PDF",
     "file-text",
-    "Listen to selectable text from chosen pages.",
+    "Listen to selected pages or export an English WAV.",
     () => reader(kit, true),
-    "pdf to audio text to speech",
+    "pdf to wav pdf to audio text to speech",
   );
   kit.tool(
     "Subtitle editor",

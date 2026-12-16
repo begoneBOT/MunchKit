@@ -1,9 +1,7 @@
+import { registerPrint } from "./print.js";
 import { checkSize } from "../pictures/index.js";
 import {
-  physicalPixels,
-  pageGrid,
   ico,
-  withDensity,
   toData,
   fromData,
   simulate,
@@ -23,8 +21,8 @@ const encode = (c) =>
       "image/png",
     ),
   );
-function fit(ctx, img, x, y, w, h, cover = false) {
-  const scale = (cover ? Math.max : Math.min)(w / img.width, h / img.height);
+function fit(ctx, img, x, y, w, h) {
+  const scale = Math.min(w / img.width, h / img.height);
   const dw = img.width * scale,
     dh = img.height * scale;
   ctx.save();
@@ -118,11 +116,7 @@ export function registerArt(kit) {
               if (!here() || revision !== id) return;
               frames.push({ size, blob });
             }
-            const result = icoMode
-              ? ico(frames)
-              : spec.export
-                ? await spec.export(frames[0].blob)
-                : frames[0].blob;
+            const result = icoMode ? ico(frames) : frames[0].blob;
             if (!here() || revision !== id) return;
             download(
               icoMode
@@ -477,88 +471,7 @@ export function registerArt(kit) {
     },
   );
 
-  studio(
-    "Print photo",
-    "scaling",
-    "Size ID photos, set DPI or lay out a print sheet.",
-    "resize image cm mm units inches passport exam signature photo size A4 sheet custom density dpi changer 140x60 ssc upsc ibps neet jee thumb",
-    "required",
-    () => {
-      const row = line(),
-        mode = field(
-          "Output",
-          ["Single", "A4", "Letter", "Set DPI only"],
-          undefined,
-          row,
-        ),
-        dpi = count(row, "DPI", 300, 36, 1200);
-      const dims = line(),
-        width = count(dims, "Width", 35, 0.01, 8192, 0.01),
-        height = count(dims, "Height", 45, 0.01, 8192, 0.01),
-        unit = field("Units", ["mm", "cm", "in", "px"], undefined, dims),
-        sizing = field(
-          "Framing",
-          ["Center crop", "Fit on white"],
-          undefined,
-          dims,
-        );
-      mode.oninput = () => (dims.hidden = mode.value === "Set DPI only");
-      note(
-        "Enter the dimensions required by your application and verify the crop. Print at actual size. Some viewers ignore DPI. Sheets allow 8 mm margins.",
-      );
-      let grid, w, h;
-      return {
-        size(img) {
-          const d = read(dpi);
-          requireImage(img);
-          grid = null;
-          if (dims.hidden) return [img.width, img.height];
-          w = physicalPixels(read(width), unit.value, d);
-          h = physicalPixels(read(height), unit.value, d);
-          if (!mode.selectedIndex) return [w, h];
-          grid = pageGrid(w, h, mode.value, d);
-          return [grid.width, grid.height];
-        },
-        paint(ctx, W, H, img) {
-          if (dims.hidden) {
-            ctx.drawImage(img, 0, 0);
-            return dpi.value + " DPI";
-          }
-          ctx.fillStyle = "white";
-          ctx.fillRect(0, 0, W, H);
-          const draw = (x, y) =>
-            fit(ctx, img, x, y, w, h, !sizing.selectedIndex);
-          if (!grid) draw(0, 0);
-          else {
-            const { rows, cols, x, y, gap } = grid;
-            for (let i = 0; i < cols; i++)
-              for (let j = 0; j < rows; j++)
-                draw(x + i * (w + gap), y + j * (h + gap));
-          }
-          return (
-            dpi.value +
-            " DPI" +
-            (grid
-              ? " · " +
-                grid.rows * grid.cols +
-                " copies at " +
-                w +
-                " × " +
-                h +
-                " px"
-              : "")
-          );
-        },
-        async export(blob) {
-          const dpiValue = read(dpi);
-          return withDensity(
-            new Uint8Array(await blob.arrayBuffer()),
-            dpiValue,
-          );
-        },
-      };
-    },
-  );
+  registerPrint(kit);
 
   studio(
     "Color vision",

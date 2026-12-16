@@ -1,0 +1,85 @@
+{
+  "files": {
+    "ffmpeg-9.1.tar.xz": {
+      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+      "size": 12557532,
+      "sha256": "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
+    },
+    "ffmpeg-9.1.tar.xz.asc": {
+      "url": "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc",
+      "size": 520,
+      "sha256": "8c0bf6017492434e11766c6cc841b30e4a6b31e896eaf813de0acd05757fd50e"
+    },
+    "ffmpeg-devel.asc": {
+      "url": "https://ffmpeg.org/ffmpeg-devel.asc",
+      "size": 1709,
+      "sha256": "397b3becedcd5a98769967ff1ff8501ddc89f8368b8f766e4701377d7dbaabe5"
+    },
+    "wasi-libc.tar.gz": {
+      "url": "https://codeload.github.com/WebAssembly/wasi-libc/tar.gz/1b72a152edb3",
+      "size": 2749018,
+      "sha256": "d32ee0f32f413433e677b33f97f7fd4a0593e0415ece4784cba7f314af87ed50"
+    },
+    "licenses/FFmpeg-LGPL2.1.txt": {
+      "size": 26517,
+      "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30"
+    },
+    "licenses/FFmpeg-LICENSE.md": {
+      "size": 4352,
+      "sha256": "e6dc72d5665a1ebd6dcc841de59278dad4ca77ecc47b03f1064a55c3e9ea8bb8"
+    },
+    "licenses/cloudlibc-LICENSE.txt": {
+      "size": 1292,
+      "sha256": "c8b789cf5a746611e6300a0cc7750dbf92b61912a709d04e639245f7290656d0"
+    },
+    "licenses/compiler-rt-LICENSE.txt": {
+      "size": 16708,
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+    },
+    "licenses/dlmalloc.txt": {
+      "size": 266,
+      "sha256": "650081c8be7fe6a6045cfa9b1914e73c50715a2ab7289e5829e9acf9c4507114"
+    },
+    "licenses/musl-COPYRIGHT.txt": {
+      "size": 6196,
+      "sha256": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b"
+    },
+    "licenses/musl-fts-COPYING.txt": {
+      "size": 1514,
+      "sha256": "55af87e4017668f54467a3380e7ebbac5e672d8c763bfe95e6fc882a6fdc4046"
+    },
+    "licenses/wasi-libc-LICENSE-APACHE-LLVM.txt": {
+      "size": 12243,
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+    },
+    "licenses/wasi-libc-LICENSE-APACHE.txt": {
+      "size": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/wasi-libc-LICENSE-MIT.txt": {
+      "size": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/wasi-libc-LICENSE.txt": {
+      "size": 910,
+      "sha256": "2711a8b5a5cdfef0e639f96c1aca12ae23d7d64a02d0507f1bdf14d2b27bbc3a"
+    },
+    "licenses/wasi-sdk-LICENSE.txt": {
+      "size": 12243,
+      "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+    },
+    "decoder.wasm": {
+      "size": 1227624,
+      "sha256": "ae925d2f1931915cb63d97d05b9aec6683f93fc12e3a1a90b2469866a82aa905"
+    }
+  },
+  "toolchain": {
+    "name": "WASI SDK 35.0 arm64 macOS",
+    "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-arm64-macos.tar.gz",
+    "sha256": "257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109",
+    "wasiLibc": "1b72a152edb329d7b8400d03d5db85ede3dd13ac",
+    "llvm": "5b10d2d74929eae78912771222c9855af97496f4",
+    "runtimeLicense": "https://raw.githubusercontent.com/llvm/llvm-project/5b10d2d74929eae78912771222c9855af97496f4/compiler-rt/LICENSE.TXT",
+    "sdkLicense": "https://raw.githubusercontent.com/WebAssembly/wasi-sdk/wasi-sdk-35/LICENSE"
+  }
+}
