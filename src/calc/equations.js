@@ -1,6 +1,10 @@
 import { el, field, row } from "../study/dom.js";
 import { compile } from "./math.js";
+import { curveInk } from "./graph-style.js";
+import { frame, updateFrame } from "./plot-geometry.js";
 import { optionsOf, numberOf } from "./formula.js";
+
+export const relations = ["=", "<", "≤", ">", "≥"];
 
 export const graphTypes = { Func: "x", Param: "t", Polar: "θ", Seq: "n" };
 export const graphNames = {
@@ -56,7 +60,7 @@ export function setDegrees(s, degrees) {
   }
   s.degrees = degrees;
 }
-export const ink = (i) => "var(--curve" + i + ")";
+export const ink = curveInk;
 const seqNames = ["u", "v", "w"];
 function nameFor(type, i) {
   const k = i + 1;
@@ -139,13 +143,32 @@ export function buildSeries(s) {
   )
     throw Error("Use an increasing range and a positive, representable step.");
   const seq = type === "Seq" ? sequences(s, entries, range) : null;
-  return entries.flatMap(({ on, a, b }, i) => {
+  return entries.flatMap(({ on, a, b, relation = "=" }, i) => {
     if (!on || (!a.trim() && !(type === "Param" && b.trim()))) return [];
     const name = nameFor(type, i),
-      base = { name, ink: ink(i), text: a };
+      entry = entries[i],
+      color = entry.color ?? i,
+      base = {
+        name,
+        ink: ink(color),
+        text: a,
+        entry,
+        color,
+        style: entry.style,
+      };
     try {
-      if (type === "Func")
-        return [{ ...base, fn: compile(a, optionsOf(s, "x", a)) }];
+      if (type === "Func") {
+        const fn = compile(a, optionsOf(s, "x", a));
+        return [
+          {
+            ...base,
+            fn,
+            relation,
+            piecewise: /\bpiecewise\s*\(/i.test(a),
+            branch: fn.branch,
+          },
+        ];
+      }
       if (type === "Seq")
         return [{ ...base, fn: seq[i], sequence: true, range }];
       if (type === "Polar") {
@@ -179,6 +202,54 @@ export function buildSeries(s) {
     }
   });
 }
+// Plot an app's result atomically. Keep the last bank and its window
+// reachable even after the user tries several transformations in a row.
+export function installPlots(s, type, expressions, range, bounds) {
+  if (!["Func", "Param"].includes(type)) throw Error("Choose a graph type.");
+  const g = newGraphs()[type];
+  const param = type === "Param";
+  const formula = (t) => typeof t === "string" && t.trim() && t.length <= 256;
+  if (
+    !Array.isArray(expressions) ||
+    !expressions.length ||
+    expressions.length > g.entries.length
+  )
+    throw Error("Check the number of equations.");
+  expressions.forEach((pair, i) => {
+    const parts = param ? pair : [pair];
+    if (
+      !Array.isArray(parts) ||
+      parts.length !== (param ? 2 : 1) ||
+      !parts.every(formula)
+    )
+      throw Error("Use equations of up to 256 characters.");
+    g.entries[i] = { a: parts[0], b: parts[1] || "", on: true };
+  });
+  if (param) {
+    if (
+      !Array.isArray(range) ||
+      range.length !== 3 ||
+      !range.every(Number.isFinite)
+    )
+      throw Error("Enter a finite parameter range.");
+    g.domain = range.map(String);
+  }
+  if (bounds) {
+    if (
+      !Array.isArray(bounds) ||
+      bounds.length !== 4 ||
+      !bounds.every(Number.isFinite)
+    )
+      throw Error("Check the graph window.");
+    updateFrame(g.view, frame(...bounds));
+  }
+  g.example = false;
+  buildSeries({ ...s, type, graphs: { ...s.graphs, [type]: g } });
+  (s.previousGraphs ??= {})[type] ??= s.graphs[type];
+  s.graphs[type] = g;
+  s.type = type;
+  s.editingCurve = 0;
+}
 export function mountEquations(host, ctx) {
   const { state: s, button, open, focus } = ctx;
   const g = s.graphs[s.type],
@@ -190,6 +261,24 @@ export function mountEquations(host, ctx) {
       open("Y=");
     });
     option.setAttribute("aria-pressed", String(key === type));
+  }
+  if (type === "Seq")
+    button(row(host, "calc-equation-tools"), "Cobweb and phase plots", () =>
+      open("SequenceView"),
+    );
+  if (type === "Func" || s.previousGraphs?.[type]) {
+    const tools = row(host, "calc-equation-tools");
+    if (type === "Func") {
+      button(tools, "Piecewise", () => open("Pieces"));
+      el(tools, "small", "Choose <, ≤, > or ≥ to shade a region.");
+    }
+    if (s.previousGraphs?.[type])
+      button(tools, "Restore previous equations", () => {
+        s.graphs[type] = s.previousGraphs[type];
+        delete s.previousGraphs[type];
+        s.editingCurve = 0;
+        open("Y=");
+      });
   }
   if (g.domain.length) {
     const fields = el(host, "div", "", "calc-range");
@@ -222,7 +311,7 @@ export function mountEquations(host, ctx) {
   g.entries.forEach((entry, i) => {
     const name = nameFor(type, i);
     const line = el(plots, "div", "", "calc-curve");
-    line.style.setProperty("--plot", ink(i));
+    line.style.setProperty("--plot", ink(entry.color ?? i));
     const toggle = button(
       line,
       name,
@@ -238,6 +327,18 @@ export function mountEquations(host, ctx) {
       line.classList.toggle("calc-muted", !entry.on);
     }
     paint();
+    if (type === "Func") {
+      const relation = el(line, "select");
+      relation.setAttribute("aria-label", name + " relation");
+      for (const op of relations) el(relation, "option", op).value = op;
+      relation.value = entry.relation ?? "=";
+      relation.onchange = () => {
+        entry.relation = relation.value;
+        s.editingCurve = i;
+        entry.on = true;
+        paint();
+      };
+    }
     function input(key, label, placeholder) {
       const box = el(line, "input");
       box.type = "text";
@@ -248,6 +349,10 @@ export function mountEquations(host, ctx) {
       box.setAttribute("aria-label", label);
       box.placeholder = placeholder;
       box.value = entry[key];
+      if (type === "Func")
+        box.onfocus = () => {
+          s.editingCurve = i;
+        };
       box.oninput = () => {
         entry[key] = box.value;
         if (!i) g.example = false;
@@ -275,13 +380,17 @@ export function mountEquations(host, ctx) {
       "×",
       () => {
         entry.a = entry.b = "";
+        delete entry.relation;
+        delete entry.color;
+        delete entry.style;
         g.example = false;
         open("Y=");
         focus(host.querySelectorAll(".calc-curve")[i].querySelector("input"));
       },
       "calc-delete",
     ).setAttribute("aria-label", "Clear " + name);
-    if (!i) focus(x, g.example);
+    if (i === (type === "Func" ? (s.editingCurve ?? 0) : 0))
+      focus(x, g.example && !i);
   });
   const actions = row(host, "calc-eqn-actions");
   button(actions, "Plot equations", () => open("Graph"), "calc-action");

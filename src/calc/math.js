@@ -182,6 +182,7 @@ export function compile(
     complex = false,
     comparison = false,
     functions = {},
+    column,
   } = {},
 ) {
   if (typeof text !== "string" || text.length > 256)
@@ -207,7 +208,14 @@ export function compile(
       /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|atan2|y(?:10|[1-9])(?=\s*\()|⁻¹|[a-z]+|[!<>=]=|\S/g,
     ) || [];
   if (!tokens.length) fail("Enter an expression.");
-  let i = 0;
+  let i = 0,
+    inLiteral = false;
+  function vector(data) {
+    if (inLiteral) fail("List entries must be single numbers.");
+    if (!column)
+      fail("Use one number here. Store a list or matrix separately.");
+    return column(data);
+  }
   const eat = (t) => tokens[i] === t && ++i;
   function group() {
     const expr = compare();
@@ -217,6 +225,22 @@ export function compile(
   function atom() {
     if (eat("(")) return group();
     const t = tokens[i++];
+    if (column && t === "l" && /^[1-6]$/.test(tokens[i]))
+      return vector(+tokens[i++]);
+    if (column && t === "{") {
+      if (inLiteral) fail("Use a single list of numbers.");
+      inLiteral = true;
+      const items = [];
+      do {
+        const value = compare()();
+        if (!Number.isFinite(value))
+          fail("Enter finite real numbers in the list.");
+        items.push(value);
+      } while (eat(","));
+      if (!eat("}")) fail("Missing closing brace.");
+      inLiteral = false;
+      return vector(items);
+    }
     if (t === "ℯ") return () => Math.E;
     if (t === "ⅈ" && complex) return () => pair(0, 1);
     if (t && t === symbol) return (x) => x;
@@ -232,7 +256,37 @@ export function compile(
     if (t === "pi") return () => Math.PI;
     if (t === "e") return () => Math.E;
     if (t === "i" && complex) return () => pair(0, 1);
-    if (t === "ans") return () => ans;
+    if (t === "ans") return Array.isArray(ans) ? vector(ans) : () => ans;
+    if (t === "piecewise") {
+      if (!eat("(")) fail("Use piecewise(value, condition, …).");
+      const pieces = [];
+      if (!eat(")")) {
+        do {
+          pieces.push(compare());
+        } while (eat(","));
+        if (!eat(")")) fail("Missing closing parenthesis.");
+      }
+      if (pieces.length < 2 || pieces.length > 21)
+        fail(
+          "Use 1 to 10 value and condition pairs, then an optional fallback.",
+        );
+      // Choose a branch first. A square root outside the selected interval
+      // must never invalidate a different piece or call a nested function.
+      const choose = (x) => {
+        for (let k = 1; k < pieces.length; k += 2) {
+          const test = pieces[k](x);
+          if (!Number.isFinite(test)) return -1;
+          if (test !== 0) return (k - 1) / 2;
+        }
+        return pieces.length % 2 ? (pieces.length - 1) / 2 : -1;
+      };
+      const result = (x) => {
+        const index = choose(x);
+        return index < 0 ? NaN : pieces[2 * index](x);
+      };
+      result.branch = choose;
+      return result;
+    }
     if (t && (Object.hasOwn(funcs, t) || Object.hasOwn(functions, t))) {
       if (!eat("(")) fail("Use parentheses after " + t + ".");
       const custom = Object.hasOwn(functions, t);
@@ -356,10 +410,12 @@ export function compile(
   }
   const calculate = compare();
   if (i !== tokens.length) fail("Check the operator near " + tokens[i] + ".");
-  return (x = 0) => {
+  const fn = (x = 0) => {
     const n = calculate(x);
     return valid(n) && (complex || typeof n === "number") ? n : NaN;
   };
+  if (calculate.branch) fn.branch = calculate.branch;
+  return fn;
 }
 
 export function plotPath(fn, { cx, cy, radius }) {

@@ -36,7 +36,14 @@ import {
   testFields,
   inference,
 } from "./data-prob.js";
-import { plotData, plotNames, probabilityPlot } from "./data-plot.js";
+import { mountRowTools } from "./matrix-tools.js";
+import { preset, legacyFrame, updateFrame } from "./plot-geometry.js";
+import {
+  plotData,
+  plotNames,
+  probabilityPlot,
+  newStatPlots,
+} from "./data-plot.js";
 
 const stats = ["1-Var Stats", "2-Var Stats", ...regressions];
 const equations = [
@@ -47,6 +54,10 @@ const equations = [
   "a + b ln(x)",
   "a · bˣ",
   "a · xᵇ",
+  "a + bx",
+  "ax + b",
+  "a sin(bx + c) + d",
+  "c / (1 + a e⁻ᵇˣ)",
 ];
 const div = (p, cls) => el(p, "div", "", cls);
 const bar = (p) => div(p, "cd-bar");
@@ -57,7 +68,7 @@ const blanks = (m, n) => Array.from({ length: m }, () => Array(n).fill(""));
 const pageSize = 7;
 const enterHandlers = new WeakMap();
 
-function select(parent, label, choices, current, change, cls = "") {
+function makeSelect(parent, label, choices, current, change, cls = "") {
   const s = el(el(parent, "label", label, cls), "select");
   for (const [val, text] of Array.isArray(choices)
     ? choices.map((v) => [v, v])
@@ -109,12 +120,18 @@ function cell(parent, label, value, edit, focus, paste) {
   validate();
   return field;
 }
-function grid(parent, head, rows, render, offset = 0) {
+function grid(parent, head, rows, render, offset = 0, aliases = []) {
   const wrap = div(parent, "cd-grid");
   const table = el(wrap, "table"),
     tr = el(el(table, "thead"), "tr");
   el(tr, "th", "#");
-  head.forEach((h) => el(tr, "th", h));
+  head.forEach((h, i) => {
+    const title = el(tr, "th", h);
+    if (aliases[i]) {
+      el(title, "span", aliases[i], "cd-alias");
+      title.title = h + " · " + aliases[i];
+    }
+  });
   const body = el(table, "tbody"),
     cells = [];
   for (let r = 0; r < rows; r++) {
@@ -179,9 +196,7 @@ function getPrefs(state) {
     listSource: "L1",
     listY: "L2",
     listModel: regressions[0],
-    plot: plotNames[0],
-    bins: "6",
-    overlay: "None",
+    binDrafts: {},
     col: 0,
     row: 0,
     first: "A",
@@ -211,6 +226,19 @@ export function mountData(host, ctx) {
     Distr: "Distributions",
     Tests: "Tests & intervals",
   };
+  function listLabel(name) {
+    const alias = state.listNames?.[listNames.indexOf(name)];
+    return alias ? name + " · " + alias : name;
+  }
+  function select(parent, label, choices, current, change, cls) {
+    const items =
+      Array.isArray(choices) &&
+      choices.includes("L1") &&
+      state.listNames?.some(Boolean)
+        ? Object.fromEntries(choices.map((n) => [n, listLabel(n)]))
+        : choices;
+    return makeSelect(parent, label, items, current, change, cls);
+  }
   function message(text = "", error = false) {
     status.textContent = text;
     status.classList.toggle("cd-error", error);
@@ -258,11 +286,11 @@ export function mountData(host, ctx) {
   function read(name) {
     return readList(ui.drafts[listNames.indexOf(name)], name);
   }
-  function rows(pair) {
+  function rows(pair, { x, y, freq } = ui) {
     return rowsFor(
-      read(ui.x),
-      pair ? read(ui.y) : undefined,
-      ui.freq !== "None" ? read(ui.freq) : undefined,
+      read(x),
+      pair ? read(y) : undefined,
+      freq !== "None" ? read(freq) : undefined,
     );
   }
   function syncList(j) {
@@ -399,6 +427,7 @@ export function mountData(host, ctx) {
           (text) => bulk(text, r, j, false),
         ),
       start,
+      state.listNames,
     );
     refresh();
     move = (dr, dc, enter) => {
@@ -451,6 +480,77 @@ export function mountData(host, ctx) {
       "Import lists starting in the selected column",
       "One list with commas, or multiple rows of CSV or tab-separated values. Replaces imported columns.",
       (s) => bulk(s, 0, ui.col, true),
+    );
+    const aliasBox = el(body, "details", "", "cd-paste");
+    const nameList = el(aliasBox, "summary", "Name a list");
+    const aliasRow = fields(aliasBox);
+    const index = () => listNames.indexOf(slot.value);
+    const slot = select(
+      aliasRow,
+      "List to name",
+      listNames,
+      listNames[ui.col],
+      () => {
+        alias.value = state.listNames?.[index()] || "";
+        clear();
+      },
+    );
+    const alias = input(aliasRow, "List name", state.listNames?.[ui.col], () =>
+      clear(),
+    );
+    alias.inputMode = "text";
+    alias.autocapitalize = "characters";
+    alias.maxLength = 8;
+    alias.setAttribute("aria-label", "List name");
+    alias.placeholder = "HEIGHT";
+    // Initialize before the details opens. Its later toggle event can race a
+    // fast selection or keyboard edit and change the intended destination.
+    nameList.onclick = () => {
+      if (aliasBox.open) return;
+      slot.value = listNames[ui.col];
+      alias.value = state.listNames?.[ui.col] || "";
+    };
+    function rename(name) {
+      const j = index();
+      if (
+        state.listNames?.some((value, i) => name && i !== j && value === name)
+      ) {
+        message("That name already belongs to another list.", true);
+        return;
+      }
+      (state.listNames ??= Array(6).fill(""))[j] = name;
+      render();
+      message(
+        name
+          ? listLabel(listNames[j]) + " saved. Use ∟" + name + " on Home."
+          : "Name removed from " + listNames[j] + ".",
+      );
+    }
+    const save = button(
+      aliasRow,
+      "Save name",
+      () => {
+        const raw = alias.value.trim(),
+          name = raw.toUpperCase();
+        if (
+          !/^[A-Za-z][A-Za-z0-9]{0,7}$/.test(raw) ||
+          listNames.includes(name)
+        ) {
+          message(
+            "Use 1–8 letters or digits, starting with A–Z. L1–L6 are reserved.",
+            true,
+          );
+          return;
+        }
+        rename(name);
+      },
+      "cd-action",
+    );
+    enterHandlers.set(alias, () => save.click());
+    button(aliasRow, "Remove name", () => rename(""));
+    note(
+      aliasBox,
+      "Up to 8 letters or digits, starting with A–Z. Use ∟HEIGHT on Home in place of L1 if you name L1 HEIGHT.",
     );
     const extra = el(body, "details", "", "cd-paste");
     el(extra, "summary", "List operations");
@@ -705,20 +805,64 @@ export function mountData(host, ctx) {
       body,
       "Up to 20 × 20. Paste a table into a cell to replace this matrix.",
     );
+    mountRowTools(body, ctx, enterHandlers);
   }
 
+  function plotSettings() {
+    if (!state.statPlots) {
+      const { x, y, freq } = ui;
+      state.statPlots = newStatPlots();
+      Object.assign(state.statPlots.plots[0], { x, y, freq });
+    }
+    return state.statPlots;
+  }
+  function showFit({ x, y, freq }, overlay) {
+    const { plots, index } = plotSettings();
+    Object.assign(plots[index], { x, y, freq, plot: plotNames[0], overlay });
+    open("StatPlot");
+  }
   function statistics(body) {
-    const plotting = mode === "StatPlot",
-      pair = plotting ? plotNames.indexOf(ui.plot) < 2 : ui.stat !== stats[0];
+    const plotting = mode === "StatPlot";
+    let prefs = ui,
+      slot;
+    if (plotting) {
+      const settings = plotSettings();
+      slot = settings.index;
+      prefs = settings.plots[slot];
+      const tabs = bar(body);
+      tabs.setAttribute("role", "group");
+      tabs.setAttribute("aria-label", "Stat plot definitions");
+      settings.plots.forEach((p, i) => {
+        const selected = i === slot;
+        const tab = button(
+          tabs,
+          "Plot " + (i + 1),
+          () => {
+            if (selected) return;
+            settings.index = i;
+            render();
+            root
+              .querySelector('[aria-pressed="true"]')
+              ?.focus({ preventScroll: true });
+          },
+          selected ? "cd-action" : "",
+        );
+        tab.setAttribute("aria-pressed", String(selected));
+        tab.title = p.plot + " · " + listLabel(p.x);
+      });
+    }
+    const pair = plotting
+      ? plotNames.indexOf(prefs.plot) < 2
+      : ui.stat !== stats[0];
     const source = fields(body);
     function choose(label, key, choices, wide = false) {
       return select(
         source,
         label,
         choices,
-        ui[key],
+        prefs[key],
         (v) => {
-          ui[key] = v;
+          prefs[key] = v;
           render();
         },
         wide ? "cd-wide" : "",
@@ -735,24 +879,37 @@ export function mountData(host, ctx) {
         actions,
         "Overlay",
         ["None", ...regressions],
-        ui.overlay,
+        prefs.overlay,
         (v) => {
-          ui.overlay = v;
+          prefs.overlay = v;
           clear();
         },
         "cd-wide",
       );
-    if (plotting && ui.plot === "Histogram")
-      input(actions, "Bins", ui.bins, (v) => {
-        ui.bins = v;
+    if (plotting && prefs.plot === "Normal probability")
+      choose("Data axis", "axis", ["X", "Y"]);
+    if (plotting && prefs.plot === "Histogram")
+      input(actions, "Bins", ui.binDrafts[slot] ?? prefs.bins, (v) => {
+        ui.binDrafts[slot] = v;
+        if (/^(?:[1-9]|[1-5][0-9]|60)$/.test(v)) prefs.bins = v;
         clear();
       });
     function result() {
-      const points = rows(pair);
+      const points = rows(pair, prefs);
       if (plotting) {
         const curve =
-          pair && ui.overlay !== "None" ? fit(points, ui.overlay) : null;
-        plotData(output, points, ui, button, curve);
+          pair && prefs.overlay !== "None" ? fit(points, prefs.overlay) : null;
+        const bins = ui.binDrafts[slot] ?? prefs.bins;
+        plotData(
+          output,
+          points,
+          { ...prefs, bins, x: listLabel(prefs.x), y: listLabel(prefs.y) },
+          button,
+          curve,
+        );
+        if (prefs.plot === "Histogram") prefs.bins = String(numeric(bins));
+        if (curve?.warning)
+          note(output, curve.warning).classList.add("cd-error");
         return;
       }
       if (ui.stat === stats[0] || ui.stat === stats[1]) {
@@ -795,22 +952,59 @@ export function mountData(host, ctx) {
           "y = " + equations[regressions.indexOf(ui.stat)],
           "cd-formula",
         );
-        button(head, "Plot with data", () => {
-          ui.plot = plotNames[0];
-          ui.overlay = ui.stat;
-          open("StatPlot");
-        });
+        button(head, "Plot with data", () => showFit(ui, ui.stat)).title =
+          "Replace the selected Stat Plot with the data and fit";
         button(head, "Replace Y1 & graph", () => {
-          setCurve(reg.curve, 0);
-          open("Graph");
+          try {
+            const view = state.graphs?.Func?.view;
+            const bounds =
+              view &&
+              preset(
+                "ZoomStat",
+                view.bounds ?? legacyFrame(view),
+                [],
+                false,
+                points.flatMap((p) => [p, { x: p.x, y: reg.predict(p.x) }]),
+              );
+            setCurve(reg.curve, 0);
+            if (view) {
+              view.bounds ??= legacyFrame(view);
+              updateFrame(view, bounds);
+              view.plotFunction = "Y1";
+              delete view.traceX;
+            }
+            open("Graph");
+          } catch (error) {
+            message(error.message, true);
+          }
         });
+        button(head, "Residuals CSV", () =>
+          csv(download, "MunchCalc-residuals", [
+            ["Row", "x", "y", "Count", "Fitted", "Residual"],
+            ...points.map((r) => {
+              const fitted = reg.predict(r.x);
+              return [r.index + 1, r.x, r.y, r.w, fitted, r.y - fitted];
+            }),
+          ]),
+        ).title =
+          "Export fitted values and residuals for each positive-count row";
         const values = Object.fromEntries(
           reg.values.map((v, i) => ["abcde"[i], v]),
         );
         values["R²"] = reg.r2;
-        if (reg.values.length === 2) values.r = reg.r;
+        if (reg.values.length === 2 && ui.stat !== "Med-Med") values.r = reg.r;
+        if (reg.period) values.Period = reg.period;
         values.n = reg.n;
         setResult(output, values);
+        if (reg.warning) note(output, reg.warning).classList.add("cd-error");
+        if (reg.note) note(output, reg.note);
+        if (reg.points)
+          note(
+            output,
+            reg.points
+              .map((p) => "(" + fmt(p.x) + ", " + fmt(p.y) + ")")
+              .join("  ·  "),
+          );
         note(
           output,
           reg.logY
@@ -838,10 +1032,11 @@ export function mountData(host, ctx) {
       }
     }
     go(actions, plotting ? "Draw plot" : "Calculate", result);
-    if (!ui.drafts[listNames.indexOf(ui.x)].length)
-      note(actions, "Enter values in " + ui.x + " in the list editor.");
-    else if (ui.freq !== "None") note(actions, "Frequencies are whole counts.");
-    if (plotting && ui.drafts[listNames.indexOf(ui.x)].length) primary();
+    if (!ui.drafts[listNames.indexOf(prefs.x)].length)
+      note(actions, "Enter values in " + prefs.x + " in the list editor.");
+    else if (prefs.freq !== "None")
+      note(actions, "Frequencies are whole counts.");
+    if (plotting && ui.drafts[listNames.indexOf(prefs.x)].length) primary();
   }
 
   function advancedTests(body, head, name) {
@@ -1067,14 +1262,8 @@ export function mountData(host, ctx) {
         ]),
       );
       if (name.startsWith("LinReg"))
-        button(top, "Plot fit", () => {
-          ui.x = settings.x;
-          ui.y = settings.y;
-          ui.freq = settings.freq;
-          ui.plot = plotNames[0];
-          ui.overlay = regressions[0];
-          open("StatPlot");
-        });
+        button(top, "Plot fit", () => showFit(settings, regressions[0])).title =
+          "Replace the selected Stat Plot with the data and fit";
       if (warning) note(output, warning).classList.add("cd-error");
       setResult(output, values);
       if (!headers) return;

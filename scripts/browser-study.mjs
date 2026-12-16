@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export async function checkStudyRecovery(browser) {
   const ctx = await browser.newContext({
@@ -11,7 +12,12 @@ export async function checkStudyRecovery(browser) {
     serviceWorkers: "block",
     viewport: { width: 1360, height: 860 },
   });
-  const url = "https://study.invalid/toolbox/";
+  // Firefox refuses an offline HTTPS navigation before Playwright can
+  // fulfill the mock route. Exercise the downloaded file on that engine.
+  const url =
+    browser.browserType().name() === "firefox"
+      ? pathToFileURL(resolve("docs/index.html")).href
+      : "https://study.invalid/toolbox/";
   const errors = [];
   ctx.setDefaultTimeout(12000);
   await ctx.route("**/*", (route) => {

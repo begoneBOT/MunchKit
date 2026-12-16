@@ -662,6 +662,10 @@ dialog:has(.calc) #status:empty {
   padding: 7px 9px;
   min-width: 33px;
 }
+.cm-setting button:focus {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
 .calc .cm-vars button {
   flex: 1 0 45px;
   flex-direction: column;
@@ -1144,4 +1148,114 @@ dialog:has(.calc-handheld) {
   .calc-written math {
     font-size: 15px;
   }
+}
+#work .calc-curve select {
+  flex: 0 0 59px;
+  width: 59px;
+  font:
+    600 17px/1 ui-monospace,
+    monospace;
+  padding: 6px 3px 6px 7px;
+  min-height: 40px;
+  min-width: 0;
+  color: var(--plot);
+}
+.calc-equation-tools,
+.calc-piece-ops {
+  margin: 0 0 11px;
+}
+.calc-equation-tools small {
+  color: var(--hint);
+  line-height: 1.4;
+  flex: 1 1 145px;
+}
+.calc-piece-ops button {
+  flex: 1;
+  min-width: 34px;
+  padding: 7px;
+  font:
+    600 17px/1 ui-monospace,
+    monospace;
+}
+.calc-piece {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 36px;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+#work .calc-piece label {
+  min-width: 0;
+  margin: 0;
+}
+#work .calc-piece input {
+  width: 100%;
+  min-width: 0;
+  font:
+    500 16px/1.3 ui-monospace,
+    monospace;
+  padding: 9px;
+}
+.calc .calc-piece-remove {
+  font-size: 19px;
+  padding: 5px;
+  min-height: 40px;
+}
+.calc .calc-bottom .calc-expand {
+  margin-left: auto;
+  color: var(--curve1);
+}
+.calc .calc-bottom .calc-expand[aria-pressed="true"] {
+  color: var(--paper);
+}
+.calc .calc-bottom span {
+  flex: 1 1 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.calc-expanded .calc-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.calc-expanded .calc-pad {
+  display: none;
+}
+dialog:has(.calc-expanded) {
+  width: min(830px, 97vw);
+}
+.calc-expanded .calc-screen {
+  height: min(840px, calc(94dvh - 97px));
+}
+.calc-expanded .calc-bottom button {
+  min-height: 30px;
+  padding: 5px 8px;
+}
+.calc-expanded .calc-bar button {
+  min-height: 32px;
+  font-size: 14px;
+}
+@container (max-height:122px) {
+  .calc.calc-handheld
+    .calc-plot:is([data-plot-mode="Graph"], [data-plot-mode="Trace"])
+    svg {
+    width: min(100%, max(90px, calc((100cqh - 13px) * 12 / 7)));
+    margin-block: 0;
+  }
+}
+.cmx-tools summary {
+  padding: 10px 4px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cmx-tools .cd-fields {
+  margin: 6px 0 9px;
+}
+#work .cmx-tools label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#work .cmx-tools input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
 }

@@ -1,12 +1,96 @@
 import { el } from "../study/dom.js";
-import { summary, fmt, numeric } from "./data-stats.js";
+import { distribution } from "./data-prob.js";
+import { summary, fmt, numeric, listNames, regressions } from "./data-stats.js";
 export const plotNames = [
   "Scatter",
   "xyLine",
   "Histogram",
   "Boxplot",
   "Modified box",
+  "Normal probability",
 ];
+
+export function newStatPlots() {
+  return {
+    index: 0,
+    plots: Array.from({ length: 3 }, () => ({
+      plot: plotNames[0],
+      x: "L1",
+      y: "L2",
+      freq: "None",
+      bins: "6",
+      overlay: "None",
+      axis: "X",
+    })),
+  };
+}
+
+export function validateStatPlots(settings) {
+  const fail = () => {
+    throw Error("Check the three Stat Plot settings.");
+  };
+  if (
+    ![0, 1, 2].includes(settings?.index) ||
+    !Array.isArray(settings.plots) ||
+    settings.plots.length !== 3
+  )
+    fail();
+  const plots = Array.from(settings.plots, (entry) => {
+    if (!entry || Array.isArray(entry)) fail();
+    const { plot, x, y, freq, bins, overlay, axis } = entry;
+    if (
+      !plotNames.includes(plot) ||
+      !listNames.includes(x) ||
+      !listNames.includes(y) ||
+      !(freq === "None" || listNames.includes(freq)) ||
+      typeof bins !== "string" ||
+      !/^(?:[1-9]|[1-5][0-9]|60)$/.test(bins) ||
+      !(overlay === "None" || regressions.includes(overlay)) ||
+      !["X", "Y"].includes(axis)
+    )
+      fail();
+    return { plot, x, y, freq, bins, overlay, axis };
+  });
+  return { index: settings.index, plots };
+}
+
+// Each observation, including tied values, gets its own midpoint quantile.
+// Bound expansion first because compressed frequency lists can represent 10⁹ rows.
+export function normalScores(rows, axis = "X") {
+  if (!["X", "Y"].includes(axis))
+    throw Error("Choose X or Y as the data axis.");
+  let n = 0;
+  for (const { x, w } of rows) {
+    if (!Number.isFinite(x) || !Number.isInteger(w) || w <= 0)
+      throw Error("Check values and frequency counts.");
+    n += w;
+  }
+  if (n < 2 || n > 999)
+    throw Error(
+      "Normal probability needs 2 to 999 observations including frequencies.",
+    );
+  // Mirror the lower half exactly. Symmetric samples keep a true zero tick.
+  const scores = Array.from({ length: Math.ceil(n / 2) }, (_, i) =>
+    distribution("invNorm", [(i + 0.5) / n, 0, 1]),
+  );
+  const points = [];
+  for (const { x, index, w } of [...rows].sort((a, b) => a.x - b.x)) {
+    for (let j = 0; j < w; j++) {
+      const rank = points.length + 1;
+      const score =
+        rank <= scores.length ? scores[rank - 1] : -scores[n - rank];
+      points.push({
+        x: axis === "X" ? x : score,
+        y: axis === "X" ? score : x,
+        rank,
+        index,
+        w: 1,
+      });
+    }
+  }
+  return points;
+}
+
 export function histogram(rows, count) {
   if (!Number.isInteger(count) || count < 1 || count > 60)
     throw Error("Choose 1 to 60 bins.");
@@ -66,9 +150,13 @@ function limits(low, high) {
 }
 
 export function plotData(parent, rows, ui, button, fit) {
-  const { plot, x, y } = ui;
+  const { plot, axis } = ui;
   const hist = plot === "Histogram",
-    box = plotNames.indexOf(plot) > 2;
+    box = plot === "Boxplot" || plot === "Modified box",
+    normal = plot === "Normal probability";
+  if (normal) rows = normalScores(rows, axis);
+  const x = normal && axis === "Y" ? "z" : ui.x,
+    y = normal ? (axis === "Y" ? ui.x : "z") : ui.y;
   const stats = summary(rows),
     bins = hist ? histogram(rows, numeric(ui.bins)) : null;
   const [minX, maxX] = hist
@@ -205,7 +293,8 @@ export function plotData(parent, rows, ui, button, fit) {
       add(
         X(r.x),
         Y(r.y),
-        "#" +
+        (normal ? "Rank " + r.rank + " · " : "") +
+          "#" +
           (r.index + 1) +
           "  (" +
           fmt(r.x) +
@@ -268,6 +357,7 @@ export function plotData(parent, rows, ui, button, fit) {
             " · IQR " +
             fmt(stats.q3 - stats.q1)
           : " · x = " + x + " · y = " + y) +
+      (normal ? " · z = invNorm((rank − ½)/n)" : "") +
       (fit
         ? " · " +
           ui.overlay +

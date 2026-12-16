@@ -475,7 +475,7 @@ function mount(kit, key) {
     format.onchange = () => (quality.disabled = format.value === "PNG");
     format.onchange();
     help(
-      "One page downloads directly. Multiple pages go into a ZIP. Up to 60 pages, 10 megapixels each, 120 megapixels total and 48 MiB per download. Quality applies to JPG and WebP. WebP export depends on your browser.",
+      "Multiple pages download as a ZIP. Up to 60 pages, 10 megapixels each, 120 megapixels total and 48 MiB per download. Quality applies to JPG and WebP. WebP export depends on your browser.",
     );
     act("Download images", async () => {
       const { name, blob } = await images(
@@ -487,7 +487,8 @@ function mount(kit, key) {
         job,
       );
       job.check();
-      download(name, blob);
+      if ((await download(name, blob)) === false) return;
+      job.check();
       status("Ready • " + blob.size.toLocaleString() + " bytes");
     });
     return;

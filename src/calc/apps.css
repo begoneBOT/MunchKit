@@ -159,3 +159,17 @@
   font-weight: 600;
   cursor: pointer;
 }
+.calc-apps .ca-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  gap: 7px;
+}
+.calc-apps .ca-choices .ca-menu {
+  align-items: center;
+  padding: 7px 9px;
+  gap: 8px;
+}
+.calc-apps .ca-choices small {
+  line-height: 1.28;
+  margin-top: 3px;
+}

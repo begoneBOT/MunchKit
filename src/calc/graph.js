@@ -8,10 +8,15 @@ import {
   updateFrame,
   project,
   preset,
+  fractionZooms,
   transform,
   at,
   domain,
   variableName,
+  boundary,
+  relation,
+  strict,
+  seriesLabel,
   steppedValue,
 } from "./plot-geometry.js";
 import { svgNode, draw, savePlot } from "./plot-svg.js";
@@ -26,7 +31,9 @@ import {
 } from "./plot-controls.js";
 import { drawing, paintMarks } from "./plot-draw.js";
 import { point } from "./plot-numeric.js";
+import { shadingModes } from "./plot-region.js";
 import { splitTable, splitNumber } from "./plot-split.js";
+import { formatting } from "./plot-format.js";
 import { calculation } from "./plot-calc.js";
 
 export function mountPlot(host, options) {
@@ -42,10 +49,12 @@ export function mountPlot(host, options) {
   const root = el(host, "section", "", "calc-plot");
   root.dataset.plotMode = mode;
   setMathContext(root, options);
-  const urls = new Set();
+  const urls = options.exportURLs ?? new Set();
   function dispose() {
-    for (const url of urls) URL.revokeObjectURL(url);
-    urls.clear();
+    if (!options.exportURLs) {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    }
     root.remove();
   }
   if (mode === "Table" || mode === "TblSet") {
@@ -111,8 +120,10 @@ export function mountPlot(host, options) {
   const location = () =>
     Number.isFinite(view[traceKey]) ? clamp(view[traceKey]) : middle();
   const panel = el(root, "div", "", "plot-panel");
+  const zoomKeys = new Map();
   const report = note(root);
   const run = (fn) => checked(report, fn);
+  const inequalities = series.filter(boundary).length;
   const paired = mode === "Split" && series.length > 0;
   const surface = paired ? el(root, "div", "", "plot-pair") : root;
   const svg = svgNode(surface, "svg", {
@@ -120,8 +131,7 @@ export function mountPlot(host, options) {
     role: "img",
     tabindex: 0,
     "aria-label":
-      "Graph of " +
-      (series.map((s) => s.name + " = " + s.text).join(", ") || "data points"),
+      "Graph of " + (series.map(seriesLabel).join(", ") || "data points"),
   });
   const readout = el(root, "output", "", "calc-trace");
   const controls = row(root, "plot-navigation");
@@ -134,6 +144,7 @@ export function mountPlot(host, options) {
     pair,
     apply,
     fields,
+    syncStyle,
     zooming = false,
     anchor,
     rectangle,
@@ -146,6 +157,7 @@ export function mountPlot(host, options) {
     if (!series.length) return;
     view.plotFunction = series[index].name;
     if (calc) calc.select(index);
+    syncStyle?.();
     trace(location());
   }
   function sample(t) {
@@ -173,6 +185,7 @@ export function mountPlot(host, options) {
         px = p.x(x),
         py = p.y(y);
       const hit = readout.children[i + 1];
+      hit.style.color = s.ink;
       const radius =
         s.polar && typeof s.radius === "function" ? point(s.radius, t) : null;
       const coord = parametric
@@ -180,7 +193,7 @@ export function mountPlot(host, options) {
         : number(y);
       hit.textContent =
         s.name +
-        " = " +
+        (boundary(s) ? " · y " + relation(s) + " " : " = ") +
         (radius === null
           ? coord
           : paired
@@ -192,8 +205,8 @@ export function mountPlot(host, options) {
           cx: px,
           cy: py,
           r: i === active ? 7 : 4,
-          fill: s.ink,
-          stroke: "var(--paper)",
+          fill: strict(s) ? "var(--paper)" : s.ink,
+          stroke: strict(s) ? s.ink : "var(--paper)",
           "stroke-width": 2,
         });
     }
@@ -213,8 +226,25 @@ export function mountPlot(host, options) {
       }
       choose(i);
     });
-    item.style.color = s.ink;
-    item.title = s.name + " = " + s.text;
+
+    item.title = seriesLabel(s);
+  }
+  if (inequalities > 1 && mode === "Graph") {
+    const format = view.plotFormat;
+    const toggle = button(
+      readout,
+      format.shading || "Individual",
+      () => {
+        const index = shadingModes.indexOf(format.shading || "Individual");
+        format.shading = shadingModes[(index + 1) % shadingModes.length];
+        toggle.textContent = format.shading;
+        render();
+      },
+      "plot-switch",
+    );
+    toggle.title =
+      "Change shading between individual regions, their union and their intersection.";
+    toggle.setAttribute("aria-label", "Change shading");
   }
   if (open && series.length && (mode === "Graph" || paired))
     button(
@@ -332,14 +362,32 @@ export function mountPlot(host, options) {
   }
   button(controls, "Reset", run(reset));
   if (download)
-    for (const type of ["SVG", "PNG"])
-      button(
+    for (const type of ["SVG", "PNG"]) {
+      const save = button(
         saves,
         "Save " + type,
-        run(() =>
-          savePlot(type, svg, { series, download, urls }, calc?.detail()),
-        ),
+        run(async () => {
+          if (save.disabled) return;
+          save.disabled = true;
+          save.setAttribute("aria-busy", "true");
+          try {
+            await savePlot(
+              type,
+              svg,
+              { series, download, urls },
+              calc?.detail(),
+            );
+          } catch (error) {
+            if (!root.isConnected && options.message)
+              options.message(error.message, true);
+            else throw error;
+          } finally {
+            save.disabled = false;
+            save.removeAttribute("aria-busy");
+          }
+        }),
       );
+    }
   render();
   if (paired) run(() => reframe(location()))();
   if (mode === "Window") {
@@ -388,22 +436,42 @@ export function mountPlot(host, options) {
   }
   if (mode === "Zoom") {
     const items = row(panel, "plot-presets");
-    const names = [
-      "ZStandard",
-      "ZSquare",
-      "ZTrig",
-      "ZDecimal",
-      "ZInteger",
-      "ZQuadrant1",
-      "ZoomFit",
-    ];
-    if (points.length) names.push("ZoomStat");
-    for (const name of names)
-      button(
-        items,
-        name,
-        run(() => change(preset(name, view.bounds, series, degrees, points))),
+    function shortcut(key, name, apply) {
+      const use = run((fromPad) => {
+        apply();
+        if (fromPad && key !== "1" && (points.length || series.length))
+          open?.("Graph");
+      });
+      const control = button(items, name, () => use(false));
+      control.dataset.shortcut = key;
+      control.setAttribute("aria-keyshortcuts", key);
+      zoomKeys.set(key, () => use(true));
+    }
+    shortcut("1", "ZBox", () => {
+      zooming = !zooming;
+      if (zooming) report("Drag a rectangle on the graph to zoom in.");
+    });
+    shortcut("2", "Zoom In", () => change(transform(view.bounds, 0, 0, 0.5)));
+    shortcut("3", "Zoom Out", () => change(transform(view.bounds, 0, 0, 2)));
+    for (const [key, name] of [
+      ["4", "ZDecimal"],
+      ["5", "ZSquare"],
+      ["6", "ZStandard"],
+      ["7", "ZTrig"],
+      ["8", "ZInteger"],
+      ["9", "ZoomStat"],
+      ["0", "ZoomFit"],
+    ]) {
+      if (key === "9" && !points.length) continue;
+      shortcut(key, name, () =>
+        change(preset(name, view.bounds, series, degrees, points)),
       );
+    }
+    button(
+      items,
+      "ZQuadrant1",
+      run(() => change(preset("ZQuadrant1", view.bounds))),
+    );
     button(
       items,
       "ZPrevious",
@@ -414,41 +482,50 @@ export function mountPlot(host, options) {
     );
     button(
       items,
-      "ZBox",
+      "ZoomSto",
       run(() => {
-        zooming = !zooming;
-        if (zooming) report("Drag a rectangle on the graph to zoom in.");
+        view.savedWindow = { ...view.bounds };
+        recall.disabled = false;
+        report(
+          "Window saved. ZoomRcl will restore its bounds, scales and trace step.",
+        );
       }),
+    );
+    const recall = button(
+      items,
+      "ZoomRcl",
+      run(() => {
+        if (view.savedWindow) change(view.savedWindow);
+      }),
+    );
+    recall.disabled = !view.savedWindow;
+    const frac = row(panel, "plot-fractions");
+    const fraction = pick(
+      frac,
+      "Fraction zoom",
+      fractionZooms,
+      fractionZooms[0],
+    );
+    button(
+      frac,
+      "Apply fraction",
+      run(() => change(preset(fraction.value, view.bounds, series))),
     );
     el(
       panel,
       "small",
-      "ZSquare gives axes equal units. ZoomFit fits the sampled curves. ZPrevious swaps the last two windows.",
+      "Fractions set the x trace step. ZSquare gives both axes equal units. ZPrevious swaps the last two windows.",
       "plot-hint",
     );
   }
   if (mode === "Format") {
-    const format = view.plotFormat;
-    const form = row(panel, "plot-format");
-    const grid = pick(form, "Grid", ["Lines", "Dots", "Off"], format.grid);
-    const style = pick(form, "Curves", ["Line", "Points"], format.style);
-    const axes = pick(form, "Axes", ["On", "Off"], format.axes ? "On" : "Off");
-    const numbers = pick(
-      form,
-      "Numbers",
-      ["On", "Off"],
-      format.numbers ? "On" : "Off",
-    );
-    for (const control of [grid, style, axes, numbers])
-      control.onchange = () => {
-        Object.assign(format, {
-          grid: grid.value,
-          style: style.value,
-          axes: axes.value === "On",
-          numbers: numbers.value === "On",
-        });
-        render();
-      };
+    syncStyle = formatting(panel, {
+      format: view.plotFormat,
+      series,
+      current,
+      choose,
+      render,
+    });
   }
   if (mode === "Calc" && series.length)
     calc = calculation(panel, {
@@ -474,7 +551,9 @@ export function mountPlot(host, options) {
     el(
       panel,
       "small",
-      "Use ← → to trace and ↑ ↓ to change curves. Click the graph to pin or release a point.",
+      inequalities
+        ? "Trace follows each boundary. Dashed lines exclude equality. Use ← → to trace and ↑ ↓ to change curves."
+        : "Use ← → to trace and ↑ ↓ to change curves. Click the graph to pin or release a point.",
       "plot-hint",
     );
     if (open)
@@ -609,6 +688,14 @@ export function mountPlot(host, options) {
   function press(label) {
     const focused = document.activeElement;
     const inField = root.contains(focused) && focused.matches("input");
+    if (!inField && /^\d$/.test(label)) {
+      if (mode === "Zoom") {
+        if (zoomKeys.has(label)) zoomKeys.get(label)();
+        else report("Plot a data set before using ZoomStat.", true);
+        return true;
+      }
+      if (calc?.shortcut(label)) return true;
+    }
     if (label === "Clear") {
       if (inField) return false;
       locked = false;
@@ -631,7 +718,7 @@ export function mountPlot(host, options) {
         })();
       else if (drawTools && focused !== traceField) drawTools.run();
       else if (apply && focused !== traceField) apply();
-      else if (calc && focused !== traceField) calc.run();
+      else if (calc && focused !== traceField) calc.enter(focused);
       else
         run(() => {
           typed();

@@ -14,6 +14,7 @@ import {
   width,
   height,
   variableName,
+  boundary,
 } from "./plot-geometry.js";
 import { svgNode } from "./plot-svg.js";
 import { numberBox, pick, value, checked } from "./plot-controls.js";
@@ -61,6 +62,26 @@ export function calculation(host, api) {
     modes,
     view.operation || "Zero",
   );
+  const numbers = [
+    "",
+    "Value",
+    "Zero",
+    "Minimum",
+    "Maximum",
+    "Intersection",
+    "Derivative",
+    "Integral",
+  ];
+  for (const option of operation.options) {
+    option.label = numbers.indexOf(option.value) + " · " + option.value;
+  }
+  let acceptingShortcut = true,
+    fromShortcut = false;
+  function manual() {
+    acceptingShortcut = false;
+    fromShortcut = false;
+  }
+  host.addEventListener("pointerdown", manual);
   const first = pick(fields, "Function", names, series[api.selected()].name);
   const second = pick(
     fields,
@@ -103,7 +124,10 @@ export function calculation(host, api) {
     const op = operation.value,
       c = selected();
     const y = (t) => at(c, t).y;
-    const text = () => c.name + (parameter ? " · y(" + symbol + ")" : "");
+    const text = () =>
+      c.name +
+      (boundary(c) ? " boundary" : "") +
+      (parameter ? " · y(" + symbol + ")" : "");
     const must = (t) => {
       if (sequence && !Number.isSafeInteger(t))
         throw Error("Enter a whole number for n.");
@@ -230,7 +254,10 @@ export function calculation(host, api) {
   }
   const run = checked(report, solve);
   button(bounds, "Evaluate", run, "plot-primary");
-  operation.onchange = first.onchange = change;
+  operation.onchange = first.onchange = () => {
+    manual();
+    change();
+  };
   second.onchange =
     lower.oninput =
     upper.oninput =
@@ -251,9 +278,38 @@ export function calculation(host, api) {
         : "Numerical estimates can miss close solutions. Narrow the bounds to isolate a point. Extrema include endpoints.",
     "plot-hint",
   );
+  if (series.some(boundary))
+    el(
+      host,
+      "small",
+      "Calculations use the boundary curves, including excluded edges.",
+      "plot-hint",
+    );
   change();
   return {
     run,
+    shortcut(key) {
+      if (!acceptingShortcut) return false;
+      const name = numbers[+key];
+      if (!modes.includes(name)) {
+        report("Choose one of the numbers in Calculation.", true);
+        return true;
+      }
+      acceptingShortcut = false;
+      fromShortcut = true;
+      operation.value = name;
+      change();
+      const input = here.parentElement.hidden ? lower : here;
+      input.focus();
+      input.select();
+      return true;
+    },
+    enter(focused) {
+      if (fromShortcut && focused === lower) {
+        upper.focus();
+        upper.select();
+      } else run();
+    },
     erase,
     select,
     lower,

@@ -1,0 +1,112 @@
+.calc-experiments,
+.calc-experiments .ce-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.calc-experiments .ce-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.calc-experiments > .ce-row:first-child > strong {
+  margin-right: auto;
+  font: 700 18px var(--head);
+}
+.calc-experiments > .ce-row:nth-child(2) > button {
+  flex: 1;
+}
+.calc-experiments > .ce-row:nth-child(4) > span {
+  margin-left: auto;
+  color: var(--curve1);
+  font-weight: 650;
+}
+#work .calc-experiments label {
+  flex: 1 0 80px;
+  font-size: 12px;
+  gap: 3px;
+  min-width: 0;
+}
+#work .calc-experiments .ce-results label {
+  flex: 0 0 96px;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+#work .calc-experiments .ce-wide {
+  flex: 2.5 0 180px;
+}
+#work .calc-experiments :is(button, input, select) {
+  padding: 5px 8px;
+  min-height: 34px;
+  font-size: 14px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+#work .calc-experiments :is(.ce-run, button[aria-pressed="true"]) {
+  background: var(--ink);
+  color: var(--paper);
+}
+.calc-experiments .ce-note {
+  color: var(--hint);
+  font-size: 13px;
+}
+.calc-experiments .ce-error {
+  color: var(--strong);
+}
+.calc-experiments :empty.ce-note {
+  display: none;
+}
+.calc-experiments .ce-chart {
+  display: grid;
+  max-height: 194px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.calc-experiments .ce-bar {
+  display: grid;
+  grid-template-columns: 56px minmax(40px, 1fr) 52px 69px 69px;
+  align-items: center;
+  text-align: right;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.calc-experiments .ce-bar:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--soft);
+}
+.calc-experiments .ce-bar:first-child > strong {
+  margin: 0;
+  font: 650 12px var(--body);
+}
+.calc-experiments .ce-bar > :first-child {
+  text-align: left;
+}
+.calc-experiments .ce-track {
+  position: relative;
+  height: 11px;
+  border-radius: 4px;
+  background: var(--soft);
+}
+.calc-experiments .ce-track span {
+  display: block;
+  height: 100%;
+  background: var(--curve1);
+  border-radius: 4px;
+}
+.calc-experiments .ce-track i {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--curve2);
+  box-shadow: 0 0 0 1px var(--paper);
+}

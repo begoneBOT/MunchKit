@@ -1,0 +1,172 @@
+.cn-panel {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.cn-panel .cn-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#work .cn-tools select {
+  padding: 6px 7px;
+  font-size: 14px;
+  flex: 1 1 135px;
+  min-height: 36px;
+}
+.cn-tools button:last-child {
+  margin-left: auto;
+}
+.calc .cn-panel button {
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.cn-panel .cn-eq {
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--curve0);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.cn-panel .cn-invalid {
+  color: var(--strong);
+  font-size: 14px;
+}
+.cn-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.cn-stage svg {
+  display: block;
+  width: 100%;
+  max-height: 248px;
+  aspect-ratio: 720/420;
+  background: var(--paper);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.cn-stage svg:active {
+  cursor: grabbing;
+}
+.cn-panel .cn-facts {
+  display: flex;
+  gap: 5px 14px;
+  flex-wrap: wrap;
+  margin: 0;
+  justify-content: space-evenly;
+  align-content: space-evenly;
+}
+.cn-facts div {
+  min-width: 0;
+}
+.cn-facts dt {
+  color: var(--hint);
+  font-size: 12px;
+}
+.cn-facts dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.cn-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(138px, 100%), 1fr));
+  gap: 7px 15px;
+}
+#work .cn-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 13px;
+}
+#work .cn-controls input[type="text"] {
+  flex: 0 1 73px;
+  width: 73px;
+  text-align: right;
+  padding: 4px 6px;
+  font-size: 14px;
+}
+#work .cn-controls input[type="range"] {
+  width: 100%;
+  margin: 4px 0 0;
+  accent-color: var(--curve0);
+  padding: 0;
+  display: block;
+}
+#work .cn-tools label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+}
+#work .cn-tools input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--curve1);
+}
+.cn-help {
+  font-size: 13px;
+  color: var(--hint);
+  line-height: 1.42;
+}
+@container (min-width:355px) and (max-width:539px) {
+  .cn-controls {
+    grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+    gap: 7px 10px;
+  }
+  #work .cn-controls label {
+    display: grid;
+    gap: 3px;
+    font-size: 12px;
+  }
+  #work .cn-controls input[type="text"] {
+    width: 100%;
+  }
+  .cn-stage svg {
+    max-height: 212px;
+  }
+}
+@container (max-width:504px) {
+  .cn-stage {
+    display: contents;
+  }
+  .cn-panel .cn-facts {
+    order: 1;
+  }
+  .cn-tools:not(:first-child),
+  .cn-help {
+    order: 2;
+  }
+}
+@container (min-width:505px) {
+  .cn-stage {
+    grid-template-columns: minmax(0, 1fr) 138px;
+  }
+  .cn-panel .cn-facts {
+    flex-direction: column;
+    gap: 5px;
+    padding: 4px;
+  }
+}
+@container (min-width:540px) {
+  .cn-controls {
+    grid-template-columns: repeat(auto-fit, minmax(122px, 1fr));
+  }
+  #work .cn-controls label {
+    font-size: 12px;
+  }
+  #work .cn-controls input[type="text"] {
+    flex: 0 1 56px;
+    width: 56px;
+  }
+}

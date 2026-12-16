@@ -9,8 +9,24 @@ const menu = [
   ["Polynomial", "Find real and complex roots through degree 8"],
   ["Systems", "Solve 2 to 6 simultaneous linear equations"],
   ["Units", "Convert lengths, temperatures, speeds and more"],
-  ["Prgm", "Write and run short calculation programs"],
+  ["Prgm", "Write and run short calculation programs", "Programs"],
+  ["Conics", "Plot a circle, ellipse, parabola or hyperbola"],
+  [
+    "Transform",
+    "Move, stretch or reflect a parent function",
+    "Transform graphs",
+  ],
+  [
+    "Experiments",
+    "Try coins, dice, cards and a spinner",
+    "Probability simulation",
+  ],
+  ["Sheet", "Calculate with cells, ranges and formulas", "Spreadsheet"],
+  ["Periodic", "Find elements and molar masses", "Periodic table"],
+  ["Geometry", "Construct figures and measure angles"],
+  ["Science", "Vectors, significant figures and constants", "Science tools"],
 ];
+const shortcut = "1234567890AB";
 const div = (host, cls) => el(host, "div", "", cls);
 const row = (host) => div(host, "ca-row");
 const help = (host, s) => el(host, "div", s, "ca-note");
@@ -190,13 +206,14 @@ export function mountApps(host, ctx) {
     message.setAttribute("role", "status");
     out = div(root, "ca-results");
     if (name === "Apps") {
-      help(body, "Pick an app or press its number on the keypad.");
-      menu.forEach(([target, desc], i) => {
+      help(body, "Choose an app or press its shortcut key.");
+      const choices = div(body, "ca-choices");
+      menu.forEach(([target, desc, label], i) => {
         const go = () => (target === "Units" ? show("Units") : open(target));
-        const b = action(body, "", go, "ca-menu");
-        el(b, "b", String(i + 1));
+        const b = action(choices, "", go, "ca-menu");
+        el(b, "b", shortcut[i]);
         const text = el(b, "span");
-        el(text, "strong", target === "Prgm" ? "Programs" : target);
+        el(text, "strong", label || target);
         el(text, "small", desc);
       });
     } else if (name === "Finance") finance(body);
@@ -619,8 +636,12 @@ export function mountApps(host, ctx) {
   show();
   return {
     press(label) {
-      if (current === "Apps" && /^[1-5]$/.test(label)) {
-        root.querySelectorAll(".ca-menu")[+label - 1].click();
+      if (
+        current === "Apps" &&
+        label.length === 1 &&
+        menu[shortcut.indexOf(label)]
+      ) {
+        root.querySelectorAll(".ca-menu")[shortcut.indexOf(label)].click();
         return true;
       }
       if (String(label).toLowerCase() === "enter") {

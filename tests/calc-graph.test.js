@@ -235,6 +235,45 @@ test("Window entry maps independent X/Y scales correctly, and trace changes func
   assert.equal(get(".calc-table td").textContent, "1.0625");
 });
 
+test("Zoom numeric shortcuts, calculation shortcuts and explicit trace input stay distinct", (t) => {
+  const { open, press, get, view, select, fill } = fixture(t);
+  for (const [digit, presetName] of [
+    ["4", "ZDecimal"],
+    ["6", "ZStandard"],
+    ["7", "ZTrig"],
+    ["8", "ZInteger"],
+  ]) {
+    open("Zoom");
+    const target = preset(presetName, view.bounds);
+    assert.equal(press(digit), true);
+    assert.deepEqual(view.bounds, target);
+    assert.equal(get(".calc-plot").dataset.plotMode, "Graph");
+  }
+  open("Zoom");
+  select("Trace x").focus();
+  assert.equal(press("6"), false);
+  open("Calc");
+  assert.equal(press("6"), true);
+  assert.equal(select("Calculation").value, "Derivative");
+  assert.equal(document.activeElement, select("At x"));
+  assert.equal(press("2"), false);
+  fill("At x", 2);
+  press("Enter");
+  assert.match(get(".plot-answer").textContent, /4/);
+  open("Calc");
+  press("7");
+  assert.equal(document.activeElement, select("Lower bound"));
+  fill("Lower bound", 0);
+  press("Enter");
+  assert.equal(document.activeElement, select("Upper bound"));
+  fill("Upper bound", 2);
+  press("Enter");
+  assert.match(get(".plot-answer").textContent, /-5\.333/);
+  open("Calc");
+  fill("Calculation", "Value");
+  assert.equal(press("3"), false);
+});
+
 test("CALC draws solutions, tangents and integral shading and exports standalone SVG", async (t) => {
   const { open, click, fill, get, all, files } = fixture(t);
   open("Calc");
@@ -493,4 +532,239 @@ test("Split sequence values stay inside the requested term range and reject frac
   assert.equal(view.traceT, 1);
   fill("Step", 0.5);
   assert.match(get(".plot-error").textContent, /whole number/);
+});
+
+test("Inequalities shade the right side of a boundary, with dashed strict lines and a separate overlap mode", async (t) => {
+  const above = { ...curves[0], fn: () => -2, text: "-2", relation: ">" };
+  const below = { ...curves[1], fn: () => 2, text: "2", relation: "≤" };
+  const { open, click, fill, get, all, files } = fixture(t, [above, below]);
+  open("Graph");
+  assert.equal(all("[data-region]").length, 2);
+  const path = (name) => get('[data-region="' + name + '"]').getAttribute("d");
+  assert.match(path("Y1"), /^M0,0L/);
+  assert.match(path("Y1"), /L0,282Z$/);
+  assert.match(path("Y2"), /^M0,138L/);
+  assert.match(path("Y2"), /L0,420Z$/);
+  assert.ok(get('[data-function="Y1"]').hasAttribute("stroke-dasharray"));
+  assert.equal(
+    get('[data-function="Y2"]').hasAttribute("stroke-dasharray"),
+    false,
+  );
+  assert.match(get(".calc-trace").textContent, /Y1 · y > -2/);
+  click("Individual");
+  assert.equal(path("Union").match(/M/g).length, 2);
+  click("Union");
+  assert.match(path("Intersection"), /^M0,138L/);
+  assert.match(path("Intersection"), /L0,282Z$/);
+  click("Save SVG");
+  const svg = await files["graph.svg"].text();
+  assert.match(svg, /Shading · Intersection/);
+  assert.match(svg, /Y1 · y &gt; -2/);
+  assert.doesNotMatch(svg, /var\(|NaN|Infinity/);
+  open("Format");
+  fill("Curves", "Points");
+  fill("Shading", "Individual");
+  assert.equal(all("[data-region]").length, 2);
+  assert.match(get('[data-function="Y2"]').getAttribute("d"), /L/);
+  open("Table");
+  assert.match(get(".plot-note").textContent, /boundary values/);
+  assert.equal(all("thead th")[1].textContent, "Y1 (y >)");
+  click("Save CSV");
+  assert.match(
+    await files["table.csv"].text(),
+    /^x,Y1_gt_boundary,Y2_le_boundary/,
+  );
+  open("Split");
+  click("Save CSV");
+  assert.match(await files["table.csv"].text(), /^x,Y1_gt_boundary/);
+});
+
+test("A piecewise leap, an undefined interval and a pole cannot be joined by an inequality fill", (t) => {
+  const step = {
+    ...curves[0],
+    piecewise: true,
+    relation: "<",
+    fn: (x) => (x < 0.004 ? 1 : 1.05),
+  };
+  const pole = { ...curves[1], relation: "≥", fn: (x) => 1 / (x - 0.011) };
+  const gap = { ...step, name: "Y3", fn: (x) => (Math.abs(x) < 1 ? NaN : 3) };
+  const { open, get, click } = fixture(t, [step, pole, gap]);
+  open("Graph");
+  for (const c of [step, pole, gap]) {
+    const d = get('[data-function="' + c.name + '"]').getAttribute("d");
+    assert.equal(d.match(/M/g).length, 2);
+    const shade = get('[data-region="' + c.name + '"]').getAttribute("d");
+    assert.equal(shade.match(/M/g).length, 2);
+    assert.doesNotMatch(d + shade, /NaN|Infinity/);
+  }
+  click("Individual");
+  click("Union");
+  assert.equal(
+    get('[data-region="Intersection"]').getAttribute("d").match(/M/g).length,
+    2,
+  );
+  const smooth = { ...step, fn: (x) => 1e4 * x * x };
+  assert.match(curvePath(smooth, legacyFrame()), /L360,210\.00L/);
+});
+
+test("Contradictory inequalities yield no shared area", (t) => {
+  const { open, get, click } = fixture(t, [
+    { ...curves[0], relation: "<", fn: () => -2 },
+    { ...curves[1], relation: "≥", fn: () => 2 },
+  ]);
+  open("Graph");
+  click("Individual");
+  click("Union");
+  assert.equal(get('[data-region="Intersection"]').getAttribute("d"), "");
+});
+
+test("Explicit branch metadata splits otherwise identical samples with a fixed probe budget", () => {
+  const b = legacyFrame(),
+    curve = {
+      ...curves[0],
+      piecewise: true,
+      fn: () => 2,
+      branch: (x) => (Math.abs(x) < 0.2 ? -1 : x < 1 ? 0 : 1),
+    };
+  const list = samples(curve, b);
+  assert.ok(Number.isNaN(list[360].y));
+  assert.equal(curvePath(curve, b, "Line", list).match(/M/g).length, 3);
+  let calls = 0;
+  samples(
+    {
+      ...curve,
+      branch: () => 0,
+      fn: (x) => {
+        calls++;
+        return Math.sin(8000 * x);
+      },
+    },
+    b,
+  );
+  assert.ok(calls <= 721 + 720 + 320);
+});
+
+test("Format control chooses the traced equation and persists individual ink and stroke overrides", async (t) => {
+  const plotted = curves.map((s, i) => ({ ...s, entry: {}, color: i }));
+  const { open, click, select, get, files, fill, view, press } = fixture(
+    t,
+    plotted,
+  );
+  open("Format");
+  assert.equal(select("Color").options.length, 15);
+  assert.equal(select("Curves").options.length, 8);
+  fill("Curve", "Y2");
+  fill("Style", "Dash-dot");
+  fill("Color", "Mint");
+  assert.equal(view.plotFunction, "Y2");
+  assert.deepEqual(plotted[1].entry, { color: 12, style: "Dash-dot" });
+  assert.deepEqual(plotted[0].entry, {});
+  const path = () => get('[data-function="Y2"]');
+  assert.equal(path().getAttribute("stroke"), "var(--curve12)");
+  assert.equal(path().getAttribute("stroke-dasharray"), "14 7 0.2 7");
+  assert.equal(
+    get('.calc-trace button[aria-pressed="true"]').style.color,
+    "var(--curve12)",
+  );
+  assert.ok(get('circle[r="7"][fill="var(--curve12)"]'));
+  press("Up");
+  assert.equal(select("Curve").value, "Y1");
+  fill("Curves", "Large points");
+  const dots = get('[data-function="Y1"]').getAttribute("d");
+  assert.ok(dots.includes("h0.01") && !dots.includes("L"));
+  assert.equal(path().getAttribute("data-style"), "Dash-dot");
+  press("Down");
+  assert.equal(select("Style").value, "Dash-dot");
+  fill("Grid color", "Slate");
+  fill("Axes color", "Indigo");
+  assert.equal(view.plotFormat.gridColor, 14);
+  assert.equal(view.plotFormat.axesColor, 10);
+  assert.equal(
+    get("[data-grid] line").getAttribute("stroke"),
+    "var(--curve14)",
+  );
+  assert.equal(
+    get("[data-axes] line").getAttribute("stroke"),
+    "var(--curve10)",
+  );
+  fill("Grid", "Dots");
+  assert.equal(
+    get("[data-grid] circle").getAttribute("fill"),
+    "var(--curve14)",
+  );
+  open("Graph");
+  click("Save SVG");
+  const svg = await files["graph.svg"].text();
+  assert.equal(svg.match(/stroke-dasharray="14 7 0.2 7"/g).length, 2);
+  assert.match(svg, /data-style="Large points"/);
+  assert.doesNotMatch(svg, /var\(|NaN|Infinity/);
+  open("Format");
+  fill("Style", "Default");
+  fill("Grid color", "Auto");
+  fill("Axes color", "Auto");
+  assert.equal(plotted[1].entry.style, undefined);
+  assert.equal(path().getAttribute("data-style"), "Large points");
+  assert.equal(view.plotFormat.gridColor, undefined);
+  assert.equal(view.plotFormat.axesColor, undefined);
+});
+
+test("Inequalities keep their boundary type even if the saved style is incompatible", (t) => {
+  const above = { ...curves[0], relation: ">", style: "Points", entry: {} };
+  const below = { ...curves[1], relation: "≤", style: "Dashed", entry: {} };
+  const { open, fill, get, select } = fixture(t, [above, below]);
+  open("Format");
+  fill("Curves", "Dotted");
+  assert.deepEqual(
+    [...select("Style").options].map((o) => o.value),
+    ["Default", "Thin", "Line", "Thick"],
+  );
+  fill("Color", "Magenta");
+  fill("Style", "Thick");
+  const path = get('[data-function="Y1"]');
+  assert.equal(path.getAttribute("stroke-dasharray"), "10 7");
+  assert.equal(path.getAttribute("stroke-width"), "6");
+  assert.match(path.getAttribute("d"), /L/);
+  assert.equal(
+    get('[data-region="Y1"]').getAttribute("fill"),
+    "var(--curve13)",
+  );
+  assert.equal(
+    get('[data-function="Y2"]').hasAttribute("stroke-dasharray"),
+    false,
+  );
+});
+
+test("Point styles separate function samples without skipping sequence terms", () => {
+  const b = frame(-10, 10, -5, 5);
+  const flat = { fn: () => 1 };
+  const count = (curve, style) => curvePath(curve, b, style).match(/M/g).length;
+  assert.ok(count(flat, "Points") > count(flat, "Large points"));
+  assert.ok(count(flat, "Points") < 100);
+  assert.equal(count({ ...flat, sequence: true }, "Large points"), 21);
+});
+test("Fraction zoom applies each trace step without changing a saved window", (t) => {
+  const { open, click, fill, view, press } = fixture(t);
+  open("Zoom");
+  const original = { ...view.bounds };
+  click("ZoomSto");
+  assert.deepEqual(view.savedWindow, original);
+  for (const n of [2, 3, 4, 5, 8, 10]) {
+    fill("Fraction zoom", "ZFrac1/" + n);
+    click("Apply fraction");
+    assert.deepEqual(
+      view.bounds,
+      frame(-66 / n, 66 / n, -41 / n, 41 / n, 1, 1, 1 / n),
+    );
+    press("Right");
+    close(view.traceX, 1 / n);
+    press("Right");
+    close(view.traceX, 2 / n);
+  }
+  assert.deepEqual(view.savedWindow, original);
+  open("Graph");
+  open("Zoom");
+  click("ZoomRcl");
+  assert.deepEqual(view.bounds, original);
+  click("ZPrevious");
+  close(view.bounds.traceStep, 0.1);
 });

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkCalculatorApps } from "./browser-calc-apps.mjs";
 
 // Hit-test the cap, both corners and the secondary legends, including the
 // non-rectangular looking arrow cluster. Every sampled point must resolve to
@@ -66,6 +67,7 @@ export async function checkCalculator({ page, open, click, exportBytes }) {
     assert.equal(await q(".calc-answer").textContent(), value);
   const input = q(".calc-entry input");
   await open("MunchCalc");
+  if (await q(".calc-handheld").count()) await click("Wide layout");
   for (const [width, height] of [
     [1280, 720],
     [900, 740],
@@ -80,11 +82,23 @@ export async function checkCalculator({ page, open, click, exportBytes }) {
     await keys("Trace");
     await hitTest(page, width, height, false, "Trace");
     await keys("ON");
-    await q(".calc-bottom button").click();
+    await click("Handheld");
     await hitTest(page, width, height, true, "Calculate");
-    await q(".calc-bottom button").click();
+    await click("Wide layout");
   }
   await page.setViewportSize({ width: 1280, height: 720 });
+  // Reach degrees from the keypad without stepping through 11 decimals.
+  await keys("Mode", "Down", "Down", "Right", "Enter");
+  await mode("Mode");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Degree", exact: true })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await keys("Enter", "sin", "9", "0", "Enter");
+  await answer("1");
+  await keys("Mode", "Down", "Down", "Left", "Enter", "Enter", "Clear");
   await keys("2nd");
   await hitTest(page, 1280, 720, false, "2nd");
   await keys("2nd", "Alpha");
@@ -162,6 +176,29 @@ export async function checkCalculator({ page, open, click, exportBytes }) {
   assert.equal(await q('[data-plot-number="Lower bound"]').inputValue(), "3");
   await keys("ON");
   await answer("0.375");
+  await keys("Zoom", "6");
+  await mode("Graph");
+  assert.match(await q(".plot-actions .plot-hint").textContent(), /-10, 10/);
+  await keys("2nd", "Trace", "1", "3", "Enter");
+  assert.equal(await op.inputValue(), "Value");
+  assert.match(await q(".plot-answer").textContent(), /7/);
+  await keys("ON", "Clear", "2nd", "STO→", "Alpha", "Math");
+  assert.equal(await input.inputValue(), "7");
+  await keys(
+    "Enter",
+    "2nd",
+    "(",
+    "1",
+    ",",
+    "2",
+    "2nd",
+    ")",
+    "Enter",
+    "×",
+    "2",
+    "Enter",
+  );
+  await answer("{2, 4}");
   await input.fill("sqrt(9+16");
   await keys("Enter");
   await answer("5");
@@ -228,5 +265,6 @@ export async function checkCalculator({ page, open, click, exportBytes }) {
   await mode("Y=");
   await page.keyboard.press("F5");
   await mode("Graph");
+  await checkCalculatorApps({ page, click, exportBytes });
   await page.setViewportSize(view);
 }

@@ -1,9 +1,9 @@
 // npm run test:browser. Use ephemeral, offline browser contexts and synthetic
-// data only. No browser profiles, permissions, downloads or remote servers.
+// data only. Temporary test downloads stay inside the disposable profiles.
 import { checkCalculator } from "./browser-calc.mjs";
 import { checkDownloadRouting } from "./browser-downloads.mjs";
 import { checkStudyRecovery } from "./browser-study.mjs";
-import { chromium, webkit } from "playwright-core";
+import { chromium, webkit, firefox } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
 import { unzipSync, strFromU8 } from "fflate";
 import { resolve } from "node:path";
@@ -31,7 +31,15 @@ const readDownload = async (page, action) => {
   await d.delete();
   return result;
 };
-for (const engine of [chromium, webkit]) {
+const engines = { chromium, webkit, firefox };
+const selected = (process.env.MK_BROWSERS ?? "chromium,webkit")
+  .split(",")
+  .map((key) => {
+    if (!Object.hasOwn(engines, key))
+      throw Error("Choose chromium, webkit or firefox in MK_BROWSERS.");
+    return engines[key];
+  });
+for (const engine of selected) {
   const browser = await engine.launch(
     engine === chromium
       ? { channel: process.env.MK_CHROME_CHANNEL || "chrome" }
@@ -222,7 +230,7 @@ for (const engine of [chromium, webkit]) {
     await checkCalculator({ page, open, click, exportBytes });
     console.log(
       label,
-      "MunchCalc in both layouts at six desktop sizes, keypad, focus and real exports OK.",
+      "MunchCalc key targets, twelve apps, graph traces and delayed downloads OK.",
     );
     await open("Text encryption");
     const pass = "test-only-long-passphrase";

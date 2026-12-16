@@ -1,5 +1,17 @@
 import { formatNumber as fmt } from "./math.js";
-import { width, height, project, samples, curvePath } from "./plot-geometry.js";
+import { curveInk, pointStyles, strokeSpec } from "./graph-style.js";
+import { regionPaths } from "./plot-region.js";
+import {
+  width,
+  height,
+  project,
+  samples,
+  curvePath,
+  boundary,
+  relation,
+  strict,
+  seriesLabel,
+} from "./plot-geometry.js";
 
 export function svgNode(parent, tag, attrs = {}, text) {
   const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -35,12 +47,21 @@ export function gridLines(lo, hi, scale) {
 
 function axes(svg, b, format) {
   const p = project(b);
-  const grid = svgNode(svg, "g", { "aria-hidden": "true" });
-  const axis = svgNode(svg, "g", { "aria-hidden": "true" });
+  const gridInk = Number.isInteger(format.gridColor)
+    ? curveInk(format.gridColor)
+    : null;
+  const axisInk = Number.isInteger(format.axesColor)
+    ? curveInk(format.axesColor)
+    : "var(--hint)";
+  const grid = svgNode(svg, "g", {
+    "aria-hidden": "true",
+    "data-grid": format.grid,
+  });
+  const axis = svgNode(svg, "g", { "aria-hidden": "true", "data-axes": "" });
   const labels = svgNode(svg, "g", {
     "font-family": "system-ui, sans-serif",
     "font-size": 15,
-    fill: "var(--hint)",
+    fill: axisInk,
   });
   const xs = gridLines(b.xmin, b.xmax, b.xscl),
     ys = gridLines(b.ymin, b.ymax, b.yscl);
@@ -51,7 +72,7 @@ function axes(svg, b, format) {
           cx: p.x(a.value),
           cy: p.y(d.value),
           r: 1.5,
-          fill: "var(--hint)",
+          fill: gridInk ?? "var(--hint)",
           opacity: 0.6,
         });
   for (const horizontal of [true, false]) {
@@ -69,19 +90,23 @@ function axes(svg, b, format) {
     if (showAxis && format.axes)
       svgNode(axis, "line", {
         ...coord(pos(0)),
-        stroke: "var(--hint)",
+        stroke: axisInk,
         "stroke-width": 1.7,
       });
     for (const { value, index, step } of values) {
       const q = pos(value);
       if (format.grid === "Lines")
-        svgNode(grid, "line", { ...coord(q), stroke: "var(--line)" });
+        svgNode(grid, "line", {
+          ...coord(q),
+          stroke: gridInk ?? "var(--line)",
+          ...(gridInk ? { opacity: 0.28 } : {}),
+        });
       const other = horizontal ? p.x(0) : p.y(0);
       if (format.axes && other >= 0 && other <= (horizontal ? width : height)) {
         const tick = horizontal
           ? { x1: other - 4, x2: other + 4, y1: q, y2: q }
           : { x1: q, x2: q, y1: other - 4, y2: other + 4 };
-        svgNode(axis, "line", { ...tick, stroke: "var(--hint)" });
+        svgNode(axis, "line", { ...tick, stroke: axisInk });
       }
       if (
         !format.numbers ||
@@ -116,21 +141,42 @@ export function draw(svg, options) {
     p = project(b);
   svg.replaceChildren();
   svgNode(svg, "rect", { width, height, fill: "var(--paper)" });
+  const lists = series.map((s) => samples(s, b));
+  const regions = regionPaths(series, lists, b, format.shading);
+  if (regions.length) {
+    const group = svgNode(svg, "g", {
+      "data-shading":
+        regions.length === 1 && series.filter(boundary).length > 1
+          ? regions[0].name
+          : "Individual",
+    });
+    for (const { name, d, ink, alpha } of regions)
+      svgNode(group, "path", {
+        d,
+        fill: ink,
+        "fill-opacity": alpha,
+        "data-region": name,
+      });
+  }
   axes(svg, b, format);
   const shade = svgNode(svg, "g");
-  const lists = series.map((s) => {
-    const list = samples(s, b);
+  series.forEach((s, i) => {
+    const spec = strokeSpec(
+      s.style ?? format.style,
+      s.sequence,
+      boundary(s),
+      strict(s),
+    );
     const path = svgNode(svg, "path", {
-      d: curvePath(s, b, format.style, list),
+      d: curvePath(s, b, spec["data-style"], lists[i]),
       stroke: s.ink,
-      "stroke-width": s.sequence ? 7 : format.style === "Points" ? 4 : 3,
-      "stroke-linecap": "round",
+      ...spec,
       "stroke-linejoin": "round",
       fill: "none",
       "data-function": s.name,
+      "data-relation": relation(s),
     });
-    svgNode(path, "title", {}, s.name + " = " + s.text);
-    return list;
+    svgNode(path, "title", {}, seriesLabel(s));
   });
   for (const { x, y } of points)
     if (x >= b.xmin && x <= b.xmax && y >= b.ymin && y <= b.ymax)
@@ -158,8 +204,14 @@ export function exportMarkup(svg, series, info) {
   const copy = svg.cloneNode(true);
   copy.removeAttribute("tabindex");
   copy.removeAttribute("class");
+  const shading = svg
+    .querySelector("[data-shading]")
+    ?.getAttribute("data-shading");
   const rows = [
     ...series,
+    ...(shading && shading !== "Individual"
+      ? [{ name: "", ink: "var(--orange)", text: "Shading · " + shading }]
+      : []),
     ...(info ? [{ name: "", ink: "var(--ink)", text: info }] : []),
   ];
   const h = height + 14 + rows.length * 24;
@@ -173,23 +225,35 @@ export function exportMarkup(svg, series, info) {
     height: h - height,
     fill: "var(--paper)",
   });
+  const strokes = svg.querySelectorAll("path[data-function]");
   for (const [i, item] of rows.entries()) {
-    const label = (item.name ? item.name + " = " : "") + item.text;
+    const label = item.name ? seriesLabel(item) : item.text;
     const y = height + 23 + i * 24;
-    if (item.name)
+    if (item.name) {
+      const style = strokes[i]?.getAttribute("data-style") ?? item.style;
+      const spec = strokeSpec(
+        style,
+        item.sequence,
+        boundary(item),
+        strict(item),
+      );
       svgNode(copy, "line", {
         x1: 12,
-        x2: 32,
+        x2: 43,
         y1: y - 5,
         y2: y - 5,
         stroke: item.ink,
-        "stroke-width": 4,
+        ...spec,
+        ...(pointStyles.includes(style)
+          ? { "stroke-dasharray": "0.1 13" }
+          : {}),
       });
+    }
     svgNode(
       copy,
       "text",
       {
-        x: 40,
+        x: item.name ? 55 : 40,
         y,
         fill: item.ink,
         "font-size": 15,

@@ -1,9 +1,9 @@
 import { templates, mountTemplate } from "./templates.js";
 import { validateData } from "./data.js";
 import { el, field, row } from "../study/dom.js";
-import { equation, numberOf } from "./formula.js";
+import { mountSolver } from "./solver.js";
 import { display } from "./numbers.js";
-import { zeros } from "./plot-numeric.js";
+import { variableKey } from "./formula.js";
 import { setDegrees, graphNames } from "./equations.js";
 import { newSession, exportMemory, readMemory } from "./session.js";
 
@@ -25,6 +25,7 @@ const entries = {
     ["Probability", "@Probability", "Combinations, permutations"],
     ["Complex", "@Complex", "Components and conjugates"],
     ["Lists", "@ListMath", "Aggregates and sequences"],
+    ["Piecewise", "@Pieces", "Build a function by interval"],
   ],
   Numbers: [
     ["abs("],
@@ -158,6 +159,15 @@ const catalog = [
       ["Matrix", "@Matrix"],
       ["Stat plots", "@StatPlot"],
       ["Draw", "@Draw"],
+      ["Conics", "@Conics"],
+      ["Transform graphs", "@Transform"],
+      ["Probability simulation", "@Experiments"],
+      ["Spreadsheet", "@Sheet"],
+      ["Periodic table", "@Periodic"],
+      ["Geometry", "@Geometry"],
+      ["Science tools", "@Science"],
+      ["Cobweb and phase plots", "@SequenceView"],
+      ["piecewise(", "piecewise(", "Value, condition, …, optional fallback"],
     ].map((item) => [item[0], item]),
   ).values(),
 ].sort((a, b) => a[0].localeCompare(b[0], "en"));
@@ -189,7 +199,7 @@ function memory(host, ctx) {
   } = ctx;
   const note = (t) => el(host, "p", t);
   note(
-    "Values stay in this tab until reload. Save numbers, lists, matrices, modes and equations as JSON. Programs and history have separate exports.",
+    "Save values, lists, matrices, equations, plot settings and modes as JSON. Export history and programs separately. App work, drawings and unfinished input stay in this tab until reload.",
   );
   const actions = row(host);
   button(
@@ -236,14 +246,23 @@ function memory(host, ctx) {
           Object.keys(loaded.variables).length +
           " variables · " +
           Object.keys(loaded.matrices).length +
-          " matrices. Replaces saved values and curves. Programs and history stay in this tab.",
+          " matrices. Replaces saved values and curves. Programs, sheet, experiments and history stay in this tab.",
       );
       button(
         review,
         "Load this memory",
         () => {
           loaded.history = s.history;
-          loaded.appUI = s.appUI;
+          for (const key of [
+            "appUI",
+            "sheetUI",
+            "experimentUI",
+            "periodicUI",
+            "curveUI",
+            "scienceUI",
+            "geometryUI",
+          ])
+            if (s[key]) loaded[key] = s[key];
           replace(loaded);
           message("Memory loaded.");
         },
@@ -266,7 +285,7 @@ function memory(host, ctx) {
       el(
         review,
         "p",
-        "Clear all values, programs, history, graphs and settings in this tab?",
+        "Clear all values, programs, sheets, experiments, history, graphs and settings in this tab?",
       );
       const line = row(review);
       button(line, "Cancel", back);
@@ -291,7 +310,6 @@ export function mountMenu(host, ctx) {
     message,
     convert,
     update,
-    setAnswer,
   } = ctx;
   const choices = [];
   let index = 0;
@@ -382,8 +400,11 @@ export function mountMenu(host, ctx) {
         ["Y variables", "@YVars"],
       ]);
   } else if (mode === "Mode") {
+    const rows = [];
     function setting(label, values, read, write) {
       const group = el(host, "div", "", "cm-setting");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", label);
       el(group, "strong", label);
       const line = row(group);
       const keys = values.map(([v, name]) =>
@@ -399,6 +420,7 @@ export function mountMenu(host, ctx) {
         );
       }
       render();
+      rows.push(keys);
     }
     const strings = (values) => values.map((v) => [v, v]);
     setting(
@@ -440,11 +462,39 @@ export function mountMenu(host, ctx) {
       () => s.notation,
       (v) => (s.notation = v),
     );
-    button(host, "Done", back, "calc-action");
+    rows.push([button(host, "Done", back, "calc-action")]);
+    // The vertical arrows change rows even when the decimals wrap. Move to
+    // the current setting, then choose a different value with left or right.
+    const chosen = (list) =>
+      list.find((key) => key.getAttribute("aria-pressed") === "true") ||
+      list[0];
+    let cursor;
     return {
       press: (key) => {
         if (key === "Enter") {
-          back();
+          if (cursor && cursor === document.activeElement) {
+            cursor.click();
+            cursor = undefined;
+          } else back();
+          return true;
+        }
+        if (["Up", "Down", "Left", "Right"].includes(key)) {
+          const current = document.activeElement;
+          const i = Math.max(
+            0,
+            rows.findIndex((list) => list.includes(current)),
+          );
+          const step = key === "Up" || key === "Left" ? -1 : 1;
+          if (key === "Up" || key === "Down") {
+            cursor = chosen(rows[(i + step + rows.length) % rows.length]);
+          } else {
+            const keys = rows[i];
+            const at = keys.indexOf(
+              keys.includes(current) ? current : chosen(keys),
+            );
+            cursor = keys[(at + step + keys.length) % keys.length];
+          }
+          focus(cursor);
           return true;
         }
         return false;
@@ -458,13 +508,22 @@ export function mountMenu(host, ctx) {
         : "Use 5 → A to store 5. Select a name to insert it in an expression.",
     );
     const group = row(host, "cm-vars");
+    const variables = new Map();
     for (const name of ["Ans", ...Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZθ")]) {
-      const key = name === "θ" ? "theta" : name.toLowerCase();
+      const key = variableKey(name);
       const value = name === "Ans" ? s.ans : s.variables[key];
       if (literal && value === undefined) continue;
-      const shown = value === undefined ? "" : display(value, s);
-      const raw =
-        typeof value === "number"
+      const shown =
+        value === undefined
+          ? ""
+          : Array.isArray(value)
+            ? Array.isArray(value[0])
+              ? value.length + " × " + value[0].length
+              : value.length + " values"
+            : display(value, s);
+      const raw = Array.isArray(value)
+        ? "Ans"
+        : typeof value === "number"
           ? value < 0
             ? "(" + value + ")"
             : String(value)
@@ -472,14 +531,20 @@ export function mountMenu(host, ctx) {
             ? "(" + value.re + "+" + value.im + "ⅈ)"
             : "";
       const item = button(group, name, () => insert(literal ? raw : name));
+      variables.set(key, item);
       if (shown) {
         el(item, "small", shown);
         item.title = shown;
       }
     }
     const list = row(host);
-    for (let i = 0; i < 6; i++)
-      button(list, "L" + (i + 1), () => insert("L" + (i + 1)));
+    for (let i = 0; i < 6; i++) {
+      const label = s.listNames?.[i];
+      const value = label ? "∟" + label : "L" + (i + 1);
+      button(list, "L" + (i + 1) + (label ? " · " + label : ""), () =>
+        insert(value),
+      );
+    }
     const matrices = row(host);
     for (const name of "ABCDEFGHIJ")
       button(matrices, "[" + name + "]", () => insert("[" + name + "]"));
@@ -488,53 +553,16 @@ export function mountMenu(host, ctx) {
     button(nav, "Memory", () => open("Memory"));
     button(nav, "Lists", () => open("List"));
     button(nav, "Matrices", () => open("Matrix"));
-  } else if (mode === "Solver") {
-    const eq = field(
-      host,
-      "Equation in x",
-      "text",
-      s.solver?.eq ?? (/\bx\b/i.test(s.input) ? s.input : "x² = 9"),
-      256,
-    );
-    const range = row(host, "calc-range");
-    const lo = field(range, "Lower bound", "text", s.solver?.lo ?? "-10", 64),
-      hi = field(range, "Upper bound", "text", s.solver?.hi ?? "10", 64);
-    const results = el(host, "div", "", "cm-roots");
-    function solve() {
-      results.replaceChildren();
-      s.solver = { eq: eq.value, lo: lo.value, hi: hi.value };
-      const fn = equation(eq.value, s);
-      const solutions = zeros(fn, numberOf(lo.value, s), numberOf(hi.value, s));
-      for (const n of solutions) {
-        button(results, "x = " + display(n, s), () => {
-          s.variables.x = n;
-          setAnswer(n);
-          message("Stored in X and Ans.");
-        });
-      }
-      message("Select a solution to store it in X and Ans.");
-    }
-    const actions = row(host);
-    button(actions, "Solve equation", solve, "calc-action");
-    button(actions, "Plot difference", () => {
-      equation(eq.value, s);
-      const [a, b] = eq.value.split("=");
-      ctx.setCurve(b ? "(" + a + ")−(" + b + ")" : a);
-      open("Graph");
-    });
-    note(
-      "Finds isolated real roots numerically. Narrow the bounds to separate nearby roots.",
-    );
-    focus(eq, true);
     return {
-      press: (key) => {
-        if (key === "Enter") {
-          solve();
-          return true;
-        }
-        return false;
+      variable(name) {
+        const item = variables.get(variableKey(name));
+        if (item) item.click();
+        else
+          message("Store a value in " + name.toUpperCase() + " first.", true);
       },
     };
+  } else if (mode === "Solver") {
+    return mountSolver(host, ctx);
   } else if (mode === "Catalog") {
     const query = field(host, "Find a function", "text", "", 48);
     query.placeholder = "Try derivative, matrix, or sin";
@@ -573,12 +601,20 @@ export function mountMenu(host, ctx) {
         "Choose Y=, enter a formula, then Graph. Trace with ← and →. Use 2nd + Trace for roots, intersections, extrema, tangents and integrals.",
       ],
       [
+        "Equations and shading",
+        "In Y=, choose a function, then Piecewise to enter conditions. Change = to an inequality for shading. In Sequence, open Cobweb and phase plots.",
+      ],
+      [
+        "Apps",
+        "Choose Apps, then 1–9, 0, A or B. Type A or B, or use Alpha then Math or Apps. Expand display makes more room for the spreadsheet, graphs and geometry.",
+      ],
+      [
         "Keyboard",
         "F1–F5 open the graph keys. F6 selects 2nd and F7 selects Alpha. Escape steps back. Use ^ for powers, ! for factorials and % for percentages.",
       ],
       [
         "Memory",
-        "5 → A stores a value. Vars recalls names. Use 2nd + + to save numbers and equations. Keep a copy before reloading.",
+        "5 → A stores a value. Vars recalls names. Press 2nd, then +, then Save memory. Save programs, history and app work separately before reloading.",
       ],
       [
         "Privacy",

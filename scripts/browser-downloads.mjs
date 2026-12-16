@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
+import { unzipSync } from "fflate";
 
 // Check real exports without retrying. A browser that only decodes WebP
 // must still produce a valid image on the first click.
@@ -12,6 +13,11 @@ export async function checkDownloadRouting({
   jpg,
 }) {
   const photo = { name: "test.jpg", mimeType: "image/jpeg", buffer: jpg };
+  const archive = await page.evaluate(
+    () =>
+      navigator.userAgent.includes("Firefox/") &&
+      navigator.userAgent.includes("Macintosh"),
+  );
   const webp = await page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -31,7 +37,10 @@ export async function checkDownloadRouting({
     await pick(photo);
     await page.waitForSelector("#work canvas:visible");
     const format = page.locator("#work [name=export-as]");
-    assert.equal(await format.inputValue(), webp ? "WebP" : fallback);
+    assert.equal(
+      await format.inputValue(),
+      webp && !archive ? "WebP" : fallback,
+    );
     assert.equal(
       await format
         .locator("option")
@@ -40,9 +49,36 @@ export async function checkDownloadRouting({
       webp,
     );
     const bytes = await exportBytes("Download image");
-    if (webp) assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+    if (webp && !archive) assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
     else if (fallback === "PNG") assert.equal(bytes.readUInt32BE(), 0x89504e47);
     else assert.equal(bytes.readUInt16BE(), 0xffd8);
+    if (webp && archive) {
+      await format.selectOption("WebP");
+      assert.equal(
+        await format.evaluate((el) => el.selectedOptions[0].label),
+        "WebP (ZIP)",
+      );
+      const files = unzipSync(await exportBytes("Download image"));
+      const names = Object.keys(files);
+      assert.equal(names.length, 1);
+      assert.match(names[0], /\.webp$/);
+      assert.equal(
+        await page.locator("#save-result").getAttribute("download"),
+        names[0] + ".zip",
+      );
+      const image = Buffer.from(files[names[0]]);
+      assert.equal(image.toString("ascii", 0, 4), "RIFF");
+      assert.equal(image.toString("ascii", 8, 12), "WEBP");
+      await page.evaluate(async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: "image/webp" }),
+        );
+        const canvas = document.querySelector("#work canvas");
+        if (bitmap.width !== canvas.width || bitmap.height !== canvas.height)
+          throw Error("WebP dimensions changed");
+        bitmap.close();
+      }, Array.from(image));
+    }
   }
 
   // Photo editor must work in browsers without CanvasRenderingContext2D.filter.
@@ -117,6 +153,17 @@ export async function checkDownloadRouting({
     assert.ok(Math.abs(half[i] - (255 + preview[1][i]) / 2) <= 5);
     assert.ok(clear[i] >= 251);
   }
+
+  // Use the actual image header, even for a file with a misleading type.
+  await open("Image Base64");
+  const png = Buffer.from(sample, "base64");
+  await pick({ name: "mislabeled.jpg", mimeType: "image/jpeg", buffer: png });
+  await page.waitForSelector("#work canvas:visible");
+  assert.deepEqual(await exportBytes("Save image"), png);
+  assert.equal(
+    await page.locator("#save-result").getAttribute("download"),
+    "picture.png",
+  );
 
   // Use the actual verified pack without connecting to a host. Stage its
   // File outside the dialog so the only delivery to the tool is the drop.

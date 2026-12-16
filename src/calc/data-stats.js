@@ -1,3 +1,4 @@
+import { extraFit } from "./data-regression.js";
 export const listNames = Array.from({ length: 6 }, (_, i) => "L" + (i + 1));
 export const regressions = [
   "LinReg(ax+b)",
@@ -7,6 +8,10 @@ export const regressions = [
   "LnReg",
   "ExpReg",
   "PwrReg",
+  "LinReg(a+bx)",
+  "Med-Med",
+  "SinReg",
+  "Logistic",
 ];
 export const fmt = (value) =>
   Number.isSafeInteger(value)
@@ -242,6 +247,11 @@ function expression(coefficients, symbol) {
 export function fit(rows, model) {
   const id = regressions.indexOf(model);
   if (id < 0) throw Error("Choose a regression model.");
+  if (model === "LinReg(a+bx)") {
+    const line = fit(rows, regressions[0]);
+    return { ...line, values: line.values.slice().reverse() };
+  }
+  if (id > 7) return extraFit(rows, model, summary(rows), summary(rows, "y"));
   const logX = id === 4 || id === 6,
     logY = id === 5 || id === 6;
   if (logX && rows.some((r) => r.x <= 0))

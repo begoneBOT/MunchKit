@@ -1,7 +1,9 @@
-import { newGraphs, graphTypes } from "./equations.js";
+import { newGraphs, graphTypes, relations } from "./equations.js";
+import { validateStatPlots } from "./data-plot.js";
 import { pair, valid } from "./numbers.js";
 import { frame, updateFrame } from "./plot-geometry.js";
 import Papa from "papaparse";
+import { curveColors, curveStyles } from "./graph-style.js";
 
 export function newSession() {
   return {
@@ -14,6 +16,7 @@ export function newSession() {
     ans: 0,
     variables: {},
     lists: Array.from({ length: 6 }, () => []),
+    listNames: Array(6).fill(""),
     matrices: {},
     graphs: newGraphs(),
     input: "",
@@ -35,7 +38,16 @@ export function exportMemory(s) {
   const graphs = Object.fromEntries(
     Object.entries(s.graphs).map(([key, g]) => {
       const { entries, domain, view } = g;
-      return [key, { entries, domain, bounds: view.bounds }];
+      return [
+        key,
+        {
+          entries,
+          domain,
+          bounds: view.bounds,
+          savedWindow: view.savedWindow,
+          plotFormat: view.plotFormat,
+        },
+      ];
     }),
   );
   return JSON.stringify(
@@ -50,6 +62,8 @@ export function exportMemory(s) {
       ans,
       variables,
       lists,
+      ...(s.listNames?.some(Boolean) ? { listNames: s.listNames } : {}),
+      ...(s.statPlots ? { statPlots: validateStatPlots(s.statPlots) } : {}),
       matrices,
       graphs,
     },
@@ -101,7 +115,17 @@ export function readMemory(text) {
     check(["Classic", "Textbook"].includes(doc.notation));
     s.notation = doc.notation;
   }
-  s.ans = scalar(doc.ans);
+  const matrix = (v) =>
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.length <= 20 &&
+    v.every(
+      (row) => numbers(row, 20) && row.length > 0 && row.length === v[0].length,
+    );
+  if (Array.isArray(doc.ans)) {
+    check((doc.ans.length > 0 && numbers(doc.ans, 999)) || matrix(doc.ans));
+    s.ans = doc.ans;
+  } else s.ans = scalar(doc.ans);
   check(
     object(doc.variables) &&
       object(doc.matrices) &&
@@ -109,24 +133,41 @@ export function readMemory(text) {
       object(doc.graphs),
   );
   for (const [k, v] of Object.entries(doc.variables)) {
-    check(/^(?:[a-z]|theta)$/.test(k));
-    s.variables[k] = scalar(v);
+    // Earlier builds saved an uppercase Θ assignment under a literal θ.
+    const name = k === "θ" ? "theta" : k;
+    check(/^(?:[a-z]|theta)$/.test(name) && !Object.hasOwn(s.variables, name));
+    s.variables[name] = scalar(v);
   }
   for (const [key, v] of Object.entries(doc.matrices)) {
-    check(
-      /^[A-J]$/.test(key) && Array.isArray(v) && v.length && v.length <= 20,
-    );
-    check(
-      v.every(
-        (row) =>
-          numbers(row, 20) && row.length > 0 && row.length === v[0].length,
-      ),
-    );
+    check(/^[A-J]$/.test(key) && matrix(v));
     s.matrices[key] = v;
+  }
+  if (doc.statPlots !== undefined)
+    s.statPlots = validateStatPlots(doc.statPlots);
+  if (doc.listNames !== undefined) {
+    check(
+      vector(doc.listNames, 6) &&
+        doc.listNames.every(
+          (n) =>
+            typeof n === "string" &&
+            (!n || (/^[A-Z][A-Z0-9]{0,7}$/.test(n) && !/^L[1-6]$/.test(n))),
+        ),
+    );
+    const used = doc.listNames.filter(Boolean);
+    check(new Set(used).size === used.length);
+    s.listNames = doc.listNames.slice();
   }
   for (const [i, list] of doc.lists.entries()) {
     check(numbers(list, 999));
     s.lists[i] = list;
+  }
+  const color = (i) => Number.isInteger(i) && i >= 0 && i < curveColors.length;
+  function bounds(value) {
+    check(object(value));
+    const { xmin, xmax, ymin, ymax, xscl, yscl, traceStep } = value;
+    const values = [xmin, xmax, ymin, ymax, xscl, yscl, traceStep];
+    check(values.every(Number.isFinite));
+    return frame(...values);
   }
   for (const [key, g] of Object.entries(s.graphs)) {
     const v = doc.graphs[key];
@@ -141,16 +182,46 @@ export function readMemory(text) {
       check(
         object(e) && string(e.a) && string(e.b) && typeof e.on === "boolean",
       );
-      return { a: e.a, b: e.b, on: e.on };
+      const entry = { a: e.a, b: e.b, on: e.on };
+      if (e.relation !== undefined) {
+        check(key === "Func" && relations.includes(e.relation));
+        entry.relation = e.relation;
+      }
+      if (e.color !== undefined) {
+        check(color(e.color));
+        entry.color = e.color;
+      }
+      if (e.style !== undefined) {
+        check(curveStyles.includes(e.style));
+        entry.style = e.style;
+      }
+      return entry;
     });
     g.example = false;
-    if (v.bounds !== undefined) {
-      check(object(v.bounds));
-      const { xmin, xmax, ymin, ymax, xscl, yscl, traceStep } = v.bounds;
+    if (v.bounds !== undefined) updateFrame(g.view, bounds(v.bounds));
+    if (v.savedWindow !== undefined) g.view.savedWindow = bounds(v.savedWindow);
+    if (v.plotFormat !== undefined) {
+      check(object(v.plotFormat));
+      const { grid, style, axes, numbers, shading } = v.plotFormat;
       check(
-        [xmin, xmax, ymin, ymax, xscl, yscl, traceStep].every(Number.isFinite),
+        ["Lines", "Dots", "Off"].includes(grid) &&
+          curveStyles.includes(style) &&
+          typeof axes === "boolean" &&
+          typeof numbers === "boolean",
       );
-      updateFrame(g.view, frame(xmin, xmax, ymin, ymax, xscl, yscl, traceStep));
+      const format = { grid, style, axes, numbers };
+      if (shading !== undefined) {
+        check(["Individual", "Union", "Intersection"].includes(shading));
+        format.shading = shading;
+      }
+      for (const name of ["gridColor", "axesColor"]) {
+        const value = v.plotFormat[name];
+        if (value !== undefined) {
+          check(color(value));
+          format[name] = value;
+        }
+      }
+      g.view.plotFormat = format;
     }
   }
   return s;

@@ -351,3 +351,114 @@
     margin-inline: auto;
   }
 }
+
+.calc {
+  --curve10: #3544a2;
+  --curve11: #984734;
+  --curve12: #16713c;
+  --curve13: #a01b80;
+  --curve14: #4a5d72;
+}
+.dark .calc {
+  --curve10: #99a7ff;
+  --curve11: #ef9b86;
+  --curve12: #63eba1;
+  --curve13: #ff84ec;
+  --curve14: #b8cde3;
+}
+.calc .calc-plot .plot-format {
+  display: grid;
+  gap: 6px 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 6px;
+}
+.calc .calc-plot .plot-format + .plot-format {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+#work .calc .calc-plot .plot-format select {
+  padding: 4px 6px;
+  height: 32px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#work .calc .calc-plot .plot-format select option {
+  background: var(--paper);
+  color: var(--ink);
+}
+.calc .calc-plot .plot-shading {
+  grid-column: span 2;
+}
+.calc .calc-plot .plot-presets button,
+.calc .calc-plot .plot-fractions button {
+  min-height: 32px;
+  font-size: 13px;
+  padding: 5px 9px;
+}
+.calc .calc-plot .plot-presets button:disabled {
+  opacity: 0.52;
+}
+.calc .plot-presets [data-shortcut]::before {
+  content: attr(data-shortcut);
+  color: var(--strong);
+  font-weight: 750;
+  margin-right: 5px;
+}
+#work .calc .calc-plot .plot-fractions select {
+  height: 32px;
+  padding: 4px;
+}
+@container (max-width:470px) {
+  .calc
+    .calc-plot:is([data-plot-mode="Zoom"], [data-plot-mode="Format"])
+    .plot-panel:not(:empty) {
+    padding: 7px;
+  }
+  .calc .calc-plot .plot-format {
+    gap: 5px 4px;
+  }
+  #work .calc .calc-plot .plot-format select {
+    font-size: 13px;
+    padding-inline: 3px;
+  }
+  .calc .calc-plot .plot-presets {
+    gap: 4px;
+  }
+  .calc .calc-plot .plot-presets button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+
+/* Leave the live preview visible below the settings on laptop displays.
+   Shorter handheld screens can scroll to the full-size plot. */
+.calc
+  .calc-plot:is([data-plot-mode="Format"], [data-plot-mode="Zoom"])
+  .plot-panel:not(:empty) {
+  margin: 0 0 5px;
+  padding-block: 6px;
+}
+.calc .calc-plot .plot-format label {
+  line-height: 1.2;
+}
+#work .calc .calc-plot .plot-format label {
+  gap: 2px;
+}
+@container (min-height: 368px) {
+  .calc .calc-plot[data-plot-mode="Format"] {
+    --plot-controls: 239px;
+  }
+  .calc .calc-plot[data-plot-mode="Format"]:has(.plot-shading) {
+    --plot-controls: 313px;
+  }
+  .calc .calc-plot[data-plot-mode="Zoom"] {
+    --plot-controls: 226px;
+  }
+  .calc .calc-plot:is([data-plot-mode="Format"], [data-plot-mode="Zoom"]) svg {
+    width: min(
+      100%,
+      max(255px, calc((100cqh - var(--plot-controls)) * 12 / 7))
+    );
+    margin: 5px auto;
+  }
+}

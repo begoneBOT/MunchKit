@@ -3,6 +3,14 @@ import { mountHome } from "./home.js";
 import { mountPlot } from "./graph.js";
 import { mountData } from "./data.js";
 import { mountApps } from "./apps.js";
+import { mountConics } from "./conics.js";
+import { mountGeometry } from "./geometry.js";
+import { mountScience } from "./science.js";
+import { mountPeriodic } from "./periodic.js";
+import { mountSheet } from "./sheet.js";
+import { mountExperiments } from "./experiments.js";
+import { mountSequenceView } from "./sequence-view.js";
+import { mountPieces } from "./pieces.js";
 import { newSession } from "./session.js";
 import { mountMenu, menuModes } from "./menus.js";
 import {
@@ -11,6 +19,7 @@ import {
   graphNames,
   buildSeries,
   mountEquations,
+  installPlots,
 } from "./equations.js";
 import {
   keypad,
@@ -24,6 +33,7 @@ import {
   editable,
   editorFocus,
   editField,
+  keypadText,
   moveCaret,
   textField,
 } from "./editor.js";
@@ -43,7 +53,24 @@ const plotModes = [
 ];
 const dataModes = ["Stat", "Matrix", "StatPlot", "List", "Distr", "Tests"];
 const appModes = ["Apps", "Prgm", "Finance", "Polynomial", "Systems", "Units"];
-const mainModes = ["Y=", ...plotModes, ...dataModes, ...appModes];
+const appPanels = {
+  Conics: mountConics,
+  Transform: mountConics,
+  Sheet: mountSheet,
+  Periodic: mountPeriodic,
+  Science: mountScience,
+  Geometry: mountGeometry,
+  Experiments: mountExperiments,
+};
+const mainModes = [
+  "Y=",
+  "Pieces",
+  "SequenceView",
+  ...plotModes,
+  ...dataModes,
+  ...appModes,
+  ...Object.keys(appPanels),
+];
 const names = {
   Calculate: "Calculate",
   "Y=": "Equations",
@@ -65,6 +92,13 @@ const names = {
   YVars: "Y variables",
   Special: "Shortcuts",
   Split: "Graph and table",
+  Pieces: "Piecewise",
+  SequenceView: "Sequence plots",
+  Transform: "Transform graphs",
+  Experiments: "Probability simulation",
+  Sheet: "Spreadsheet",
+  Periodic: "Periodic table",
+  Science: "Science tools",
 };
 const direction = (key) => Object.hasOwn(arrows, key);
 // Keep a tab-local scratchpad across tool switches. Never serialize it into
@@ -73,6 +107,13 @@ let memory, handheld;
 export function mountCalculator(host, download) {
   let s = (memory ??= newSession());
   const root = el(host, "section", "", "calc");
+  // Graph exports belong to the calculator, not the temporary screen that
+  // started them. Switching screens is safe while the encoder is running.
+  const exportURLs = new Set();
+  function cancelExports() {
+    for (const url of exportURLs) URL.revokeObjectURL(url);
+    exportURLs.clear();
+  }
   const body = el(root, "div", "", "calc-body");
   const screen = el(body, "section", "", "calc-screen");
   const tabs = row(screen, "calc-bar");
@@ -86,15 +127,24 @@ export function mountCalculator(host, download) {
     shift = "",
     overwrite = false,
     disposed = false;
+  const requestedLayout = new URLSearchParams(location.search).get("layout");
+  // Give the handheld display room for an equation and sample result.
+  // A short laptop fits a larger, easier-to-read graph in wide mode.
   handheld ??=
-    new URLSearchParams(location.search).get("layout") === "handheld";
+    requestedLayout === "handheld" ||
+    (requestedLayout !== "wide" && window.innerHeight >= 960);
+  let expanded = false;
   const ctxState = () => ({
     state: s,
     page,
     button,
     open,
     back,
-    download,
+    exportURLs,
+    download(name, blob) {
+      if (!disposed && host.closest("dialog")?.open !== false)
+        download(name, blob);
+    },
     focus: editorFocus,
     mode,
     calculate(expression) {
@@ -106,6 +156,32 @@ export function mountCalculator(host, download) {
     },
     insert,
     setCurve,
+    plotFunctions(expressions, bounds) {
+      installPlots(s, "Func", expressions, null, bounds);
+      open("Graph");
+    },
+    plotParametric(pairs, range, bounds) {
+      installPlots(s, "Param", pairs, range, bounds);
+      open("Graph");
+    },
+    setList(index, values) {
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= s.lists.length ||
+        !Array.isArray(values) ||
+        values.length > 999 ||
+        !values.every(Number.isFinite)
+      )
+        throw Error("Choose L1–L6 and up to 999 finite numbers.");
+      if (s.dataUI) {
+        s.dataUI.undo = { j: index, before: s.dataUI.drafts[index] };
+        s.dataUI.drafts[index] = values.map(String);
+        s.dataUI.col = index;
+        s.dataUI.row = 0;
+      }
+      s.lists[index] = values.slice();
+    },
     setAnswer,
     replace,
     message,
@@ -145,6 +221,8 @@ export function mountCalculator(host, download) {
         plotModes.includes(page) ||
         page === "Y=" ||
         appModes.includes(page) ||
+        page === "Conics" ||
+        page === "Transform" ||
         mode === "Mode"
       )
         open(mode);
@@ -179,17 +257,33 @@ export function mountCalculator(host, download) {
   notice.setAttribute("role", "status");
   const foot = row(screen, "calc-bottom");
   const tip = el(foot, "span");
+  const expand = button(
+    foot,
+    "Expand display",
+    () => {
+      expanded = !expanded;
+      showLayout();
+    },
+    "calc-expand",
+  );
   const layout = button(foot, "Handheld", () => {
+    expanded = false;
     handheld = !handheld;
     showLayout();
   });
   function showLayout() {
     root.classList.toggle("calc-handheld", handheld);
+    root.classList.toggle("calc-expanded", expanded);
+    expand.textContent = expanded ? "Show keypad" : "Expand display";
+    expand.setAttribute("aria-pressed", String(expanded));
     layout.textContent = handheld ? "Wide layout" : "Handheld";
     layout.setAttribute("aria-pressed", String(handheld));
     const dialog = host.closest("dialog");
     if (dialog) dialog.scrollTop = 0;
   }
+  layout.classList.add("calc-layout");
+  for (const item of [layout, expand])
+    item.onmousedown = (e) => e.preventDefault();
   showLayout();
   layout.title = "Switch between wide and vertically stacked layouts";
   const pad = keypad(body, button, dispatch);
@@ -213,7 +307,7 @@ export function mountCalculator(host, download) {
     }
     update();
   }
-  function setCurve(expression, index = 0) {
+  function setCurve(expression, index = 0, relation = "=") {
     if (
       typeof expression !== "string" ||
       expression.length > 256 ||
@@ -221,7 +315,14 @@ export function mountCalculator(host, download) {
     )
       throw Error("Use a formula with up to 256 characters.");
     s.type = "Func";
-    s.graphs.Func.entries[index] = { a: expression, b: "", on: true };
+    s.editingCurve = index;
+    s.graphs.Func.entries[index] = {
+      ...s.graphs.Func.entries[index],
+      a: expression,
+      b: "",
+      on: true,
+      relation,
+    };
     s.graphs.Func.example = false;
   }
   function update() {
@@ -263,6 +364,7 @@ export function mountCalculator(host, download) {
     pad.update(shift, mode);
   }
   function replace(next) {
+    cancelExports();
     s = memory = next;
     active = resume = null;
     overwrite = false;
@@ -270,7 +372,13 @@ export function mountCalculator(host, download) {
   }
   function back() {
     if (!overlay) {
-      open("Calculate");
+      open(
+        page === "Pieces" || page === "SequenceView"
+          ? "Y="
+          : Object.hasOwn(appPanels, page)
+            ? "Apps"
+            : "Calculate",
+      );
       return;
     }
     const hadSettings =
@@ -284,9 +392,19 @@ export function mountCalculator(host, download) {
     mode = page;
     shift = "";
     message();
+    if (hadSettings && page === "SequenceView") {
+      // A sequence plot cannot follow a switch to another graph family.
+      // Rebuild it after an angle change or show the requested equations.
+      open(s.type === "Seq" ? "SequenceView" : "Y=");
+      return;
+    }
     if (
       hadSettings &&
-      (page === "Y=" || plotModes.includes(page) || appModes.includes(page))
+      (page === "Y=" ||
+        plotModes.includes(page) ||
+        appModes.includes(page) ||
+        page === "Conics" ||
+        page === "Transform")
     ) {
       open(page);
       return;
@@ -352,6 +470,12 @@ export function mountCalculator(host, download) {
     try {
       if (mode === "Calculate") panel = mountHome(face, ctx);
       else if (mode === "Y=") panel = mountEquations(face, ctx);
+      else if (mode === "Pieces") panel = mountPieces(face, ctx);
+      else if (mode === "SequenceView") {
+        s.type = "Seq";
+        panel = mountSequenceView(face, ctx);
+      } else if (Object.hasOwn(appPanels, mode))
+        panel = appPanels[mode](face, ctx);
       else if (plotModes.includes(mode)) {
         const view = s.graphs[s.type].view,
           series = buildSeries(s);
@@ -403,7 +527,7 @@ export function mountCalculator(host, download) {
     if (!target() || (plotModes.includes(page) && !active)) open("Calculate");
     type(text);
   }
-  function type(text, original = text) {
+  function type(text, original = text, token = true) {
     let box = target();
     if (!box) {
       if (overlay) {
@@ -415,6 +539,12 @@ export function mountCalculator(host, download) {
     }
     if (!overlay && box === panel.entry) panel.prepare(original);
     if (active !== box) editorFocus(box, true);
+    if (
+      token &&
+      !overwrite &&
+      ["Calculate", "Y=", "Pieces", "Solver", "Template"].includes(mode)
+    )
+      text = keypadText(box, text);
     editField(box, text, overwrite);
   }
   function navigate(key) {
@@ -488,8 +618,23 @@ export function mountCalculator(host, download) {
       open(alphaRoutes[alpha]);
       return;
     }
+    if (overlay?.variable) {
+      const name =
+        alpha ||
+        (second === "Ans"
+          ? second
+          : primary === "X,T,θ,n"
+            ? graphTypes[s.type]
+            : "");
+      if (/^(?:[A-Zθ]|Ans)$/i.test(name)) {
+        overlay.variable(name);
+        return;
+      }
+    }
     if (alpha) {
-      type(scientific[alpha] ?? alpha);
+      if (!overlay && page === "Apps" && panel.press?.(alpha)) return;
+      const letter = scientific[alpha] ?? alpha;
+      type(letter, letter, modifier !== "Locked");
       return;
     }
     const key = second || primary;
@@ -526,6 +671,12 @@ export function mountCalculator(host, download) {
         (key === "Left" || key === "Right") &&
         inText &&
         !box.closest(".cd-grid") &&
+        !(
+          box.closest(".calc-sheet") &&
+          ((key === "Left" && box.selectionStart === 0) ||
+            (key === "Right" && box.selectionEnd === box.value.length))
+        ) &&
+        !box.closest(".sq-panel") &&
         !box.dataset.plotNumber
       ) {
         moveCaret(box, key);
@@ -572,7 +723,13 @@ export function mountCalculator(host, download) {
       return;
     }
     if (key === "X,T,θ,n") {
-      type(mode === "Y=" ? graphTypes[s.type] : "x");
+      type(
+        mode === "Y=" || mode === "Calculate"
+          ? graphTypes[s.type]
+          : mode === "Solver"
+            ? s.solver?.name || "x"
+            : "x",
+      );
       return;
     }
     if (["u", "v", "w"].includes(key) && mode === "Y=" && s.type === "Seq") {
@@ -594,6 +751,7 @@ export function mountCalculator(host, download) {
     type(
       scientific[key] ?? key,
       key === "(−)" ? key : (scientific[key] ?? key),
+      key !== "EE",
     );
   }
   const hardware = guard((e) => {
@@ -657,6 +815,20 @@ export function mountCalculator(host, download) {
       return;
     }
     if (key.length !== 1) return;
+    if (overlay?.variable && /^[a-zθ]$/i.test(key)) {
+      e.preventDefault();
+      overlay.variable(key);
+      return;
+    }
+    if (
+      !typing &&
+      mode === "Apps" &&
+      /^[ab]$/i.test(key) &&
+      panel.press?.(key.toUpperCase())
+    ) {
+      e.preventDefault();
+      return;
+    }
     const op = { "*": "×", "/": "÷", "-": "−" }[key] || key;
     if (shift && pad.keys.has(op)) {
       e.preventDefault();
@@ -672,7 +844,7 @@ export function mountCalculator(host, download) {
       dispatch(op);
     } else if (/^[a-z!%=<>πτθ]$/i.test(key) && !overlay) {
       e.preventDefault();
-      type(key);
+      type(key, key, false);
     }
   });
   document.addEventListener("keydown", hardware);
@@ -683,6 +855,7 @@ export function mountCalculator(host, download) {
   });
   return () => {
     disposed = true;
+    cancelExports();
     document.removeEventListener("keydown", hardware);
     overlay?.dispose?.();
     panel.dispose?.();

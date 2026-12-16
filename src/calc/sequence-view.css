@@ -1,0 +1,94 @@
+.sq-panel,
+.sq-body {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.sq-panel {
+  container-type: inline-size;
+}
+.sq-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sq-panel > .sq-row > :nth-child(4) {
+  margin-left: auto;
+}
+.sq-axes strong {
+  font-size: 14px;
+}
+.sq-panel .sq-axes button:last-child {
+  margin-left: auto;
+}
+.calc .sq-panel button {
+  padding: 6px 9px;
+  font-size: 13px;
+  min-height: 33px;
+}
+#work .sq-panel :is(select, input[type="text"]) {
+  width: auto;
+  min-width: 0;
+  font-size: 14px;
+  padding: 6px 7px;
+  min-height: 33px;
+}
+#work .sq-panel input[type="text"] {
+  width: 82px;
+  text-align: center;
+}
+#work .sq-panel input[aria-invalid="true"] {
+  border-color: var(--strong);
+}
+#work .sq-panel input[type="range"] {
+  flex: 1;
+  min-width: 75px;
+  margin: 0;
+}
+.sq-plot {
+  width: 100%;
+  max-height: clamp(177px, calc(100dvh - 518px), 264px);
+  aspect-ratio: 720/420;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  overflow: hidden;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+.sq-plot g[font-size] text {
+  font-size: 21px;
+}
+.sq-readout {
+  text-align: center;
+  color: var(--curve2);
+  font-size: 15px;
+  font-weight: 640;
+  min-height: 1.4em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sq-panel small {
+  font-size: 13px;
+  color: var(--hint);
+  line-height: 1.35;
+}
+@container (max-width:445px) {
+  .sq-panel .sq-row {
+    gap: 4px;
+  }
+  .calc .sq-panel button {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  #work .sq-panel select {
+    font-size: 13px;
+    padding: 5px;
+  }
+  .sq-readout {
+    font-size: 14px;
+  }
+}

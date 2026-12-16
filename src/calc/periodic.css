@@ -1,0 +1,132 @@
+.cp-panel {
+  font-variant-numeric: tabular-nums;
+}
+.cp-panel button {
+  padding: 7px 10px;
+}
+.cp-panel small,
+.cp-panel p {
+  color: var(--hint);
+  line-height: 1.45;
+  font-size: 13px;
+}
+.cp-panel small {
+  display: block;
+}
+.cp-panel .cp-head {
+  margin-bottom: 10px;
+}
+#work .cp-search input {
+  flex: 1;
+  padding: 8px;
+  min-width: 100px;
+}
+.cp-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin: 11px 0;
+  line-height: 1.4;
+}
+.cp-details .cp-tile {
+  min-width: 55px;
+  text-align: center;
+  padding: 4px 9px;
+  background: var(--soft);
+  border-radius: 10px;
+  color: var(--curve0);
+}
+.cp-tile strong {
+  font-size: 23px;
+}
+.cp-details .sr-row {
+  margin-left: auto;
+}
+.cp-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.cp-scroll,
+.cp-summary {
+  overflow: auto;
+  margin: 8px 0;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.cp-grid {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(0, 1fr));
+  min-width: 540px;
+  gap: 2px;
+  padding: 2px 3px 8px;
+}
+.calc .cp-grid .cp-cell {
+  font: 700 13px/1 var(--body);
+  min-height: 29px;
+  padding: 3px 1px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--element) 13%, var(--screen));
+  color: var(--element);
+}
+.cp-cell[data-family="left"] {
+  --element: var(--curve0);
+}
+.cp-cell[data-family="middle"] {
+  --element: var(--curve3);
+}
+.cp-cell[data-family="right"] {
+  --element: var(--curve1);
+}
+.cp-cell[data-family="series"] {
+  --element: var(--curve6);
+}
+.cp-cell[data-family="noble"] {
+  --element: var(--curve2);
+}
+.calc .cp-cell[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--element) inset;
+  background: var(--screen);
+}
+.cp-grid small {
+  font-size: 9px;
+  align-self: center;
+  text-align: center;
+}
+.cp-la {
+  grid-area: 6 / 3;
+}
+.cp-ac {
+  grid-area: 7 / 3;
+}
+.cp-grid .cp-cell:nth-child(n + 57):nth-child(-n + 71) {
+  margin-top: 5px;
+}
+.cp-panel .cp-extras,
+.cp-panel .cp-summary {
+  margin: 8px 0 13px;
+}
+.cp-summary table {
+  width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+.cp-summary td,
+.cp-summary th {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 3px;
+  font-size: 13px;
+}
+.cp-summary :is(td, th):first-child {
+  text-align: left;
+}
+.cp-summary .sr-row strong {
+  color: var(--curve1);
+  font-size: 18px;
+}
+.cp-panel .calc-error {
+  color: var(--strong);
+}

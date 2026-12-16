@@ -1,6 +1,13 @@
 import { el, row } from "../study/dom.js";
 import { compile, formatNumber as fmt } from "./math.js";
-import { tableCSV, tableRows, domain, variableName } from "./plot-geometry.js";
+import {
+  tableCSV,
+  tableRows,
+  domain,
+  variableName,
+  boundary,
+  boundaryColumn,
+} from "./plot-geometry.js";
 
 const contexts = new WeakMap();
 export function setMathContext(root, { degrees, ans, variables }) {
@@ -60,8 +67,8 @@ export function checked(report, fn) {
     }
   };
 }
-export function tableColumns(s, i) {
-  if (!s.param) return [s.name];
+export function tableColumns(s, i, csv = false) {
+  if (!s.param) return [boundaryColumn(s, csv === true)];
   const k = s.name.match(/\d+$/)?.[0] ?? String(i + 1);
   return [
     ...(s.polar && typeof s.radius === "function" ? ["R" + k] : []),
@@ -79,7 +86,8 @@ export function table(host, { view, series, button, download, open, mode }) {
           start: domain(series[0])[0],
           step: domain(series[0])[2],
         });
-  const header = series.flatMap(tableColumns);
+  const header = series.flatMap((s, i) => tableColumns(s, i));
+  const csvHeader = series.flatMap((s, i) => tableColumns(s, i, true));
   const inks = series.flatMap((s, i) => tableColumns(s, i).map(() => s.ink));
   const controls = row(host, "plot-table-fields");
   const start = numberBox(controls, "Start " + symbol, state.start ?? -4);
@@ -149,7 +157,12 @@ export function table(host, { view, series, button, download, open, mode }) {
         for (const y of row.slice(1)) el(tr, "td", fmt(y));
       }
       cursor(index);
-      report("A dash marks an undefined value. CSV saves the displayed rows.");
+      report(
+        (series.some(boundary)
+          ? "Inequality columns show boundary values. "
+          : "") +
+          "A dash marks an undefined value. CSV saves the displayed rows.",
+      );
       return true;
     } catch (e) {
       if (!direction) {
@@ -189,7 +202,7 @@ export function table(host, { view, series, button, download, open, mode }) {
       download(
         "table.csv",
         new Blob(
-          [tableCSV([symbol === "θ" ? "theta" : symbol, ...header], lines)],
+          [tableCSV([symbol === "θ" ? "theta" : symbol, ...csvHeader], lines)],
           {
             type: "text/csv;charset=utf-8",
           },

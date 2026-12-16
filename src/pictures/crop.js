@@ -471,7 +471,13 @@ function mount({
         throw Error(
           "This browser could not export that format. Try PNG or a smaller width.",
         );
-      download("MunchKit-crop." + type.split("/")[1], blob);
+      if (
+        (await download("MunchKit-crop." + type.split("/")[1], blob)) ===
+          false ||
+        !here() ||
+        id !== revision
+      )
+        return;
       status(
         target.width +
           " × " +

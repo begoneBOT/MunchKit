@@ -91,7 +91,7 @@ export function ico(frames) {
 }
 
 const max = 4 * 1024 ** 2;
-function media(bytes) {
+export function media(bytes) {
   if (!bytes.length || bytes.length > max)
     throw Error("Use a non-empty image up to 4 MiB.");
   const type = { PNG: "png", JPEG: "jpeg", WebP: "webp" }[kind(bytes)];

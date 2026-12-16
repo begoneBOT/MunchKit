@@ -1,4 +1,4 @@
-import { saveTarget } from "./downloads.js";
+import { saveTarget, needsWebPZip } from "./downloads.js";
 import { packLink } from "./packs.js";
 import * as visionPack from "./vision/pin.js";
 import * as ocrPack from "./ocr/pin.js";
@@ -379,8 +379,16 @@ function field(label, type, value, parent = work) {
     "",
     wrap,
   );
-  if (Array.isArray(type)) type.forEach((x) => el.add(new Option(x, x)));
-  else if (type === "area") {
+  if (Array.isArray(type)) {
+    for (const x of type) {
+      const option = new Option(x, x);
+      if (x === "WebP") {
+        if (!webpAvailable()) continue;
+        if (needsWebPZip()) option.label = "WebP (ZIP)";
+      }
+      el.add(option);
+    }
+  } else if (type === "area") {
     el.rows = 6;
     el.spellcheck = false;
   } else el.type = type;
@@ -409,10 +417,15 @@ function button(name, fn, parent = work, cls = "primary") {
   };
   return b;
 }
+let webpSupport;
+function webpAvailable() {
+  return (webpSupport ??=
+    !globalThis.CanvasRenderingContext2D || canEncodeWebP());
+}
 const saveDialog = saveTarget($("#save-result"));
 const saveHome = saveTarget($("#save-offline"));
 function download(name, blob) {
-  (dlg.open ? saveDialog : saveHome).save(name, blob);
+  return (dlg.open ? saveDialog : saveHome).save(name, blob);
 }
 function output(filename = "result.txt") {
   const box = field("Result", "area");
@@ -652,20 +665,15 @@ function imageTool(type) {
     const f = files("image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp");
     // Some browsers can open WebP but encode a PNG when asked to save WebP.
     // Offer only supported targets before the first export or search preset.
-    const webp = !globalThis.CanvasRenderingContext2D || canEncodeWebP();
+    const webp = webpAvailable();
     const preferred =
-      webp && ["compress", "convert"].includes(type)
+      webp && !needsWebPZip() && ["compress", "convert"].includes(type)
         ? "WebP"
         : type === "compress"
           ? "JPEG"
           : "PNG";
     const row = line(),
-      format = field(
-        "Export as",
-        webp ? ["JPEG", "PNG", "WebP"] : ["JPEG", "PNG"],
-        preferred,
-        row,
-      ),
+      format = field("Export as", ["JPEG", "PNG", "WebP"], preferred, row),
       quality = field("Quality (1–100)", "number", 82, row),
       width = field(
         type === "rotate" ? "Width before rotation (px)" : "Width in pixels",
@@ -679,6 +687,12 @@ function imageTool(type) {
       node(
         "small",
         "WebP export is unavailable in this browser. JPEG fills transparent areas with white. Choose PNG to keep transparency.",
+        "file-hint",
+      );
+    else if (needsWebPZip())
+      node(
+        "small",
+        "On this browser, WebP downloads in a ZIP. Unzip it to get the original WebP image.",
         "file-hint",
       );
     let limit;
@@ -926,7 +940,15 @@ function imageTool(type) {
           "That format is unavailable here. PNG is selected. Download again to save it.",
         );
       }
-      download("MunchKit-" + type + "." + mime.split("/")[1], blob);
+      if (
+        (await download(
+          "MunchKit-" + type + "." + mime.split("/")[1],
+          blob,
+        )) === false ||
+        id !== session ||
+        revision !== version
+      )
+        return;
       const original = f.files[0].size;
       const change = Math.round((100 * (original - blob.size)) / original);
       status(
@@ -1026,7 +1048,7 @@ tool(
   () => {
     disposeWorkspace = mountCalculator(work, download);
   },
-  "graphing calculator ti 84 ti-84 plus calculate84 ce trigonometry math algebra radians degrees lists matrices regression sequences scientific equations calculus distributions finance graphing calculator",
+  "graphing calculator ti 84 ti-84 plus calculate84 ce trigonometry math algebra radians degrees lists matrices regression sequences scientific equations calculus distributions finance conics piecewise inequalities probability simulation spreadsheet",
 );
 tool(
   "QR code maker",

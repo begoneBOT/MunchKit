@@ -1,3 +1,4 @@
+import { pointStyles } from "./graph-style.js";
 import { point } from "./plot-numeric.js";
 export const width = 720,
   height = 420;
@@ -133,8 +134,87 @@ function positions(curve, b) {
     i === count ? hi : lo + i * delta,
   );
 }
+const relations = { "<": "lt", "≤": "le", ">": "gt", "≥": "ge" };
+export function relation(curve) {
+  return !curve.param &&
+    !curve.sequence &&
+    Object.hasOwn(relations, curve.relation)
+    ? curve.relation
+    : "=";
+}
+export const boundary = (curve) => relation(curve) !== "=";
+export const strict = (curve) => ["<", ">"].includes(relation(curve));
+export const seriesLabel = (curve) =>
+  curve.name +
+  (boundary(curve) ? " · y " + relation(curve) + " " : " = ") +
+  curve.text;
+export function boundaryColumn(curve, csv = false) {
+  if (!boundary(curve)) return curve.name;
+  return csv
+    ? curve.name + "_" + relations[relation(curve)] + "_boundary"
+    : curve.name + " (y " + relation(curve) + ")";
+}
+
+function gap(curve, a, b, units, budget) {
+  if (!Number.isFinite(a.y) || !Number.isFinite(b.y)) return true;
+  if (a.branch !== undefined) {
+    if (a.branch !== b.branch) return true;
+    if (point(curve.branch, (a.t + b.t) / 2) !== a.branch) return true;
+  }
+  // Follow a suspected jump as its bracket shrinks. A smooth but steep
+  // bend approaches a line, while a jump or pole keeps its height.
+  const jump = Math.abs(a.y - b.y);
+  const cuts =
+    curve.piecewise && a.branch === undefined ? [0.5, 0.25, 0.75] : [0.5];
+  for (const f of cuts) {
+    const m = a.t + (b.t - a.t) * f,
+      v = point(curve.fn, m);
+    if (!Number.isFinite(v)) return true;
+    const error = Math.abs(v - (a.y * (1 - f) + b.y * f));
+    if (error <= Math.max(units * 0.04, jump * 0.16)) continue;
+    let l = a.t,
+      r = b.t,
+      lo = a.y,
+      hi = b.y;
+    const scale = Math.max(Math.abs(v - lo), Math.abs(v - hi));
+    for (let depth = 0; depth < 6; depth++) {
+      if (depth && --budget.extra < 0) return true;
+      const x = depth ? (l + r) / 2 : m,
+        y = depth ? point(curve.fn, x) : v;
+      if (!Number.isFinite(y)) return true;
+      if (Math.abs(y - lo) > Math.abs(y - hi)) {
+        r = x;
+        hi = y;
+      } else {
+        l = x;
+        lo = y;
+      }
+    }
+    if (Math.abs(hi - lo) > scale * 0.55) return true;
+  }
+  return false;
+}
+
 export function samples(curve, b) {
-  return positions(curve, b).map((t) => ({ ...at(curve, t), t }));
+  const data = positions(curve, b).map((t) => ({ ...at(curve, t), t }));
+  if (
+    (curve.piecewise || curve.branch || boundary(curve)) &&
+    !curve.sequence &&
+    !curve.param
+  ) {
+    const units = (b.ymax - b.ymin) / height;
+    const budget = { extra: 320 };
+    if (typeof curve.branch === "function") {
+      for (const sample of data) {
+        sample.branch = point(curve.branch, sample.t);
+        if (!(sample.branch >= 0)) sample.y = NaN;
+      }
+    }
+    for (let i = 1; i < data.length; i++)
+      if (gap(curve, data[i - 1], data[i], units, budget))
+        data[i].breakBefore = true;
+  }
+  return data;
 }
 // Clip each segment before serializing it. A steep line can cross the
 // whole graph between two samples that are both far outside the window.
@@ -165,32 +245,47 @@ export function curvePath(curve, b, style = "Line", data = samples(curve, b)) {
   const grid = project(b);
   let d = "",
     previous = null,
+    lastDot = null,
     pen = "";
   const xy = ({ u, v }) => +u.toFixed(2) + "," + v.toFixed(2);
   for (const sample of data) {
     const u = grid.x(sample.x),
       v = grid.y(sample.y);
     if (!Number.isFinite(u + v)) {
-      previous = null;
+      previous = lastDot = null;
       pen = "";
       continue;
     }
     const current = { u, v, t: sample.t };
-    if (curve.sequence || style === "Points") {
-      if (u >= -5 && u <= width + 5 && v >= -5 && v <= height + 5)
+    if (curve.sequence || pointStyles.includes(style)) {
+      // A function is sampled every SVG pixel. Space the markers in screen
+      // units so they stay distinct without thinning discrete sequence terms.
+      const gap = style === "Large points" ? 17 : 11;
+      if (u < -5 || u > width + 5 || v < -5 || v > height + 5) lastDot = null;
+      else if (
+        curve.sequence ||
+        sample.breakBefore ||
+        !lastDot ||
+        Math.hypot(u - lastDot.u, v - lastDot.v) >= gap
+      ) {
         d += "M" + xy(current) + "h0.01";
+        lastDot = current;
+      }
       continue;
     }
     const first = previous;
     previous = current;
-    if (!first) continue;
+    if (!first || sample.breakBefore) {
+      pen = "";
+      continue;
+    }
     const clipped = clipSegment(first, current);
     if (!clipped) {
       pen = "";
       continue;
     }
     const jump = Math.max(Math.abs(first.v - v), Math.abs(first.u - u));
-    if (jump > 16) {
+    if (jump > 16 && !curve.piecewise && !boundary(curve)) {
       const mid = at(curve, (sample.t + first.t) / 2);
       const offset = Math.max(
         Math.abs(grid.x(mid.x) - (first.u + u) / 2),
@@ -220,7 +315,12 @@ function padded(values) {
   return [lo - pad, hi + pad];
 }
 
+export const fractionZooms = [2, 3, 4, 5, 8, 10].map((n) => "ZFrac1/" + n);
 export function preset(name, b, series, degrees = false, points = []) {
+  if (fractionZooms.includes(name)) {
+    const n = Number(name.split("/")[1]);
+    return frame(-66 / n, 66 / n, -41 / n, 41 / n, 1, 1, 1 / n);
+  }
   const cx = (b.xmin + b.xmax) / 2,
     cy = (b.ymin + b.ymax) / 2;
   switch (name) {

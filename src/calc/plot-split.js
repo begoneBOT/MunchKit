@@ -151,7 +151,7 @@ export function splitTable(parent, controls, saves, api) {
         refresh();
         const header = [
           symbol === "θ" ? "theta" : symbol,
-          ...tableColumns(displayed, selected()),
+          ...tableColumns(displayed, selected(), true),
         ];
         download(
           "table.csv",

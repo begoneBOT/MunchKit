@@ -2,6 +2,7 @@ import { registerPrint } from "./print.js";
 import { checkSize } from "../pictures/index.js";
 import {
   ico,
+  media,
   toData,
   fromData,
   simulate,
@@ -705,7 +706,9 @@ export function registerArt(kit) {
           const bytes = new Uint8Array(await file.arrayBuffer());
           if (here() && task === id) {
             data.value = toData(bytes);
-            await show(file);
+            // A picked file can have an absent or misleading MIME type.
+            // Decode and save the same bytes identified in the data URL.
+            await show(new Blob([bytes], { type: media(bytes) }));
           }
         } catch (e) {
           if (here() && task === id) status(e.message, true);
@@ -717,7 +720,7 @@ export function registerArt(kit) {
         "Save image",
         () => {
           if (!blob) throw Error("Decode your data first.");
-          download("picture." + blob.type.split("/")[1], blob);
+          return download("picture." + blob.type.split("/")[1], blob);
         },
         row,
         "secondary",

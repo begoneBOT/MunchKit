@@ -1,6 +1,25 @@
 export const textField =
   'input[type="text"]:not(:disabled):not([readonly]),input:not([type]):not([readonly]):not(:disabled),textarea:not(:disabled):not([readonly])';
 export const editable = (node) => node?.matches?.(textField);
+// A keypad function and a letter are separate tokens. Keep A then sin
+// distinct from asin, and Alpha E distinct from the exponent key EE.
+export function keypadText(box, text) {
+  const at = box.selectionStart;
+  if (
+    !at ||
+    at !== box.selectionEnd ||
+    text === "Clear" ||
+    text === "DEL" ||
+    text === "Backspace"
+  )
+    return text;
+  const before = box.value.slice(0, at);
+  if (text === "E" && /[\d.]$/.test(before)) return "×E";
+  if (!/(?:^|[^a-z∟])(?:[a-z]|ans|theta)$/i.test(before)) return text;
+  if (/^[a-z√]/i.test(text)) return "×" + text;
+  if (/^\d/.test(text) && !/(?:\d[eE]|[LY])$/.test(before)) return "×" + text;
+  return text;
+}
 export function editorFocus(box, select = false) {
   if (!box) return;
   box.focus({ preventScroll: true });

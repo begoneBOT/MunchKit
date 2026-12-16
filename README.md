@@ -10,7 +10,7 @@ If a download does not start, use **Save again** next to the close button. It sa
 
 ## Start with a file
 
-For tools with more than one file picker, drop each file on the field where it belongs. Image compressor and Image converter offer WebP only when the browser can encode it. Choose PNG to keep transparency. JPEG gives transparent areas a white background.
+For tools with more than one file picker, drop each file on the field where it belongs. Image tools only offer WebP encoding when the browser can produce it. On Firefox for macOS, choose **WebP (ZIP)** and unzip the result to get the WebP image. This avoids a missed download observed with direct WebP links. Choose PNG to keep transparency. JPEG gives transparent areas a white background.
 
 Choose files at the top or drop them onto the homepage. Select a suggested tool to load the same files in their original order. Choose **Clear** to release the selection. Suggestions use short file headers and extensions. A file that looks like a PDF can still fail when opened. Text and CSV are suggested by extension.
 
@@ -109,7 +109,9 @@ Each set can hold 500 cards, 4,000 characters per side and 8 MiB of encoded pict
 
 ## MunchCalc
 
-Open the [handheld layout](https://begonebot.github.io/MunchKit/?layout=handheld#munchcalc) for a display above the keypad, or the [wide desktop layout](https://begonebot.github.io/MunchKit/#munchcalc) for more room beside it. Switch layouts below the display. Use **Mode** for angles, graph type, precision, complex results and textbook or plain notation.
+Open the [handheld layout](https://begonebot.github.io/MunchKit/?layout=handheld#munchcalc) for a display above the keypad, or the [wide desktop layout](https://begonebot.github.io/MunchKit/?layout=wide#munchcalc) for more room beside it. When you launch from the toolbox, Handheld opens on screens at least 960 browser pixels tall. Shorter screens start in Wide. Use the layout switch anytime. **Expand display** temporarily hides the keypad and **Show keypad** restores it.
+
+Use **Mode** for angles, graph type, precision, complex results and textbook or plain notation. The up and down arrows move between settings. Left and right pick an option. Press **Enter** to select it and **Done** to return. The **RAD / DEG** button changes the angle mode directly.
 
 | Goal | Steps |
 | --- | --- |
@@ -117,16 +119,31 @@ Open the [handheld layout](https://begonebot.github.io/MunchKit/?layout=handheld
 | Use shortcuts | **2nd** selects a blue label and **Alpha** selects a green one. **2nd → Alpha** locks letters. Press **Alpha** to unlock. F1–F5 select the graph keys and F6/F7 select 2nd/Alpha. |
 | Enter fractions and calculus | **Alpha → Y=** opens fraction templates. **Alpha → Window** guides you through expressions such as `nDeriv(x²,x,3)` and `fnInt(x²,x,0,3)`. |
 | Plot and compare | Use **Y=** for up to 10 functions, 6 parametric pairs, 6 polar equations or 3 sequences. Try `x²−4` and `2x`. **Graph → Split** pairs the curve with the selected table row. **Alpha → Trace** inserts saved functions such as `Y1(3)`. |
-| Inspect a graph | Use **Window**, **Zoom** and **Trace**. **2nd → Trace** offers values, zeros, intersections, extrema, derivatives and integrals where defined. **2nd → Prgm** opens drawing tools. Save a graph as PNG or SVG and a table as CSV. |
-| Work with data | **Stat** opens statistics and regression. **2nd → Stat** edits six lists of up to 999 entries. **2nd → Y=** opens plots, **2nd → Vars** opens distributions, and **2nd → x⁻¹** opens matrices up to 20 × 20. |
-| Solve or program | **Alpha → Enter** finds isolated real roots between two bounds. **Apps** includes finance, units, polynomial roots through degree 8 and 2–6 simultaneous linear equations. **Prgm** runs a bounded set of BASIC-style commands. |
-| Keep work | Store a value with **5 → STO→ → Alpha → Math → Enter** for `5→A`. **2nd → + → Save memory** exports variables, lists, matrices, equations, window bounds and modes. Load the JSON through the same menu. Save history separately as CSV and programs as TXT. |
+| Graph intervals and inequalities | In **Y=**, select Y1–Y10 and choose **Piecewise**. Up to 10 conditions are evaluated in order. Leave Otherwise empty to show gaps. Change the relation beside a function to shade one side. **Change shading** switches between individual regions, union and intersection. |
+| Inspect a graph | **Zoom → 6** restores the standard window. **2nd → Trace** opens graph calculations. Select **1** for a value, **2** for a zero, **3 / 4** for minimum or maximum, **5** for an intersection or **6 / 7** for a derivative or integral when available. **2nd → Zoom** adjusts styles, axes and grid. **2nd → Prgm** opens drawing tools. Save the graph as PNG or SVG or the table as CSV. |
+| Explore a sequence | In **Y= → Sequence**, enter a recurrence and initial value. **Cobweb and phase plots** pairs terms, traces points and exports the plot as SVG or values as CSV. |
+| Work with data | **Stat** includes 11 regression choices. **2nd → Stat** edits six lists of up to 999 values. Name a list and use it in an expression such as `mean(∟HEIGHT)`. **2nd → Y=** opens three plot configurations. **2nd → Vars** opens distributions. **2nd → x⁻¹** opens matrices up to 20 × 20, row operations and transfers to or from lists. |
+| Reuse an answer | Use **2nd → (−)** for Ans. Enter `{1,2}`, then **× 2 Enter** for `{2,4}`. Store a list with `Ans→L1`. Lists in the same expression need equal lengths. Matrices support operations such as `det(Ans)`, `Ans×2` and `Ans+[A]`. |
+| Solve for a letter | **Alpha → Enter** finds isolated real roots between bounds. For `V=I×R`, choose R, enter 10 for V and 2 for I, then solve. Select the result to store it. |
+| Keep work | Store a value with **5 → STO→ → Alpha → Math → Enter** for `5→A`. **2nd → STO→** recalls a stored value. **2nd → + → Save memory** exports Ans, variables, named lists, matrices, equations, plot settings, window bounds and modes. Load the JSON through the same menu. |
 
-MunchCalc keeps work in the current tab when you switch tools. Reloading clears it. Drawings, program source, calculation history and unfinished input are excluded from memory JSON. The offline app download excludes personal work.
+### Apps
+
+Press **Apps**, then a number or letter. To enter A or B on the keypad, use **Alpha → Math** or **Alpha → Apps**.
+
+| Keys | Tools |
+| --- | --- |
+| 1, 2, 3 | Finance, polynomial roots through degree 8 and systems of 2–6 linear equations |
+| 4, 5 | Unit conversions and programs using a subset of BASIC |
+| 6, 7 | Conics and graph transformations. Use **Open graph**, then **Y= → Restore previous equations** to recover the previous equations. |
+| 8, 9 | Probability simulations with coins, dice, cards or a spinner, and a spreadsheet with cells A1–F40 |
+| 0, A, B | Periodic table and formula mass, interactive geometry, and science tools for vectors, significant figures and constants |
+
+MunchCalc keeps work in the current tab when you switch tools. Reloading clears it. Drawings, app work, programs, calculation history and unfinished input are excluded from memory JSON. Save history as CSV and programs as TXT. The spreadsheet exports calculated values as CSV. Keep formulas separately. The offline app download excludes personal work.
 
 Calculations use floating-point arithmetic. Graphs and solvers sample functions and can miss narrow features or closely spaced roots. A dash indicates a result outside the supported domain. Programs stop after 5,000 steps. The calculator has its own parser, drawing code and file formats. It does not run TI firmware, native calculator applications or device program files, and it does not communicate with physical calculators.
 
-The key arrangement and shortcuts draw on Texas Instruments’ [keyboard map](https://education.ti.com/html/webhelp/EG_TI84PlusCEOLC/EN/Content/EG_GSGuide/M_Map/KB_Key_Map_PC.HTML) and [shortcut menu guide](https://education.ti.com/html/webhelp/eg_ti84plusce/en/content/eg_gsguide/m_keyboard_basics/kb_use_shortcut_menus.HTML). MunchCalc is an independent MunchKit tool.
+MunchCalc is an independent MunchKit tool. References include Texas Instruments’ [keyboard map](https://education.ti.com/html/webhelp/EG_TI84PlusCEOLC/EN/Content/EG_GSGuide/M_Map/KB_Key_Map_PC.HTML), [shortcut menu guide](https://education.ti.com/html/webhelp/eg_ti84plusce/en/content/eg_gsguide/m_keyboard_basics/kb_use_shortcut_menus.HTML) and [calculator specifications](https://education.ti.com/en/products/online-calculators/ti-84ce-online-calc/specifications). The periodic table uses [CIAAW abridged atomic weights](https://ciaaw.org/abridged-atomic-weights.htm) where defined. Science constants use [NIST CODATA 2022](https://physics.nist.gov/cuu/Constants/Table/allascii.txt).
 
 ## Word counter
 
@@ -166,7 +183,7 @@ npm test
 
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
-Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Browser tests use disposable offline contexts and synthetic files. They open every tool, check the calculator’s 50 keys at six desktop sizes in two layouts, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input. To install Playwright WebKit separately, use `npx playwright-core install webkit`.
+Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Install additional engines with `npx playwright-core install webkit firefox`. Use `MK_BROWSERS=chromium,webkit,firefox npm run test:browser` for all three. Tests use disposable browser contexts and synthetic files. They open every tool, check the calculator’s 50 keys at six desktop sizes in two layouts, exercise all 12 apps, switch screens during a PNG save, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input.
 
 To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
 

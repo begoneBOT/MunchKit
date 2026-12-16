@@ -9,7 +9,8 @@ import { matrixOperation } from "./data-matrix.js";
 const check = (ok, message) => {
   if (!ok) throw Error(message);
 };
-function argsOf(text) {
+export const variableKey = (name) => name.toLowerCase().replace(/^θ$/, "theta");
+export function argsOf(text) {
   const fields = [];
   let depth = 0,
     start = 0;
@@ -61,27 +62,60 @@ export function numberOf(input, s) {
   check(Number.isFinite(value), "Enter a finite real number.");
   return value;
 }
-export function equation(input, s, name = "x") {
-  const sides = input.split("=");
+export function equationSides(input) {
+  const sides = [];
+  let depth = 0,
+    start = 0;
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i];
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (c === "=" && !depth) {
+      check(
+        !/[!<>]/.test(input[i - 1]),
+        "Use = to separate the two sides of the equation.",
+      );
+      sides.push(input.slice(start, i));
+      start = i + 1;
+    }
+  }
+  sides.push(input.slice(start));
   check(
     sides.length < 3 && sides.every((t) => t.trim()),
     "Enter one equation or an expression equal to zero.",
   );
+  return sides;
+}
+export function equation(input, s, name = "x") {
+  const sides = equationSides(input);
   const options = optionsOf(s, name, input);
   const a = compile(sides[0], options);
   if (sides.length === 1) return a;
   const b = compile(sides[1], options);
   return (x) => a(x) - b(x);
 }
-function calculate(text, s) {
-  const val = (t) => numberOf(t, s);
-  const matrix = (k) => {
-    const a = s.matrices[k.toUpperCase()];
-    check(a, "Enter matrix [" + k.toUpperCase() + "] first.");
+function resolveListNames(text, s) {
+  return text.replace(/∟([a-z][a-z0-9]*)/gi, (_, label) => {
+    const i = s.listNames?.indexOf(label.toUpperCase());
+    check(
+      i >= 0,
+      "Name a list " + label.toUpperCase() + " in the list editor first.",
+    );
+    return "L" + (i + 1);
+  });
+}
+function matrixExpression(text, s) {
+  const matrix = (key) => {
+    if (key.toLowerCase() === "ans") {
+      check(Array.isArray(s.ans?.[0]), "Ans is not a matrix.");
+      return s.ans;
+    }
+    const a = s.matrices[key[1].toUpperCase()];
+    check(a, "Enter matrix " + key.toUpperCase() + " first.");
     return a;
   };
   const m = text.match(
-    /^(?:([a-z]+)\(\s*)?\[([a-j])\]\s*(?:(⁻¹|\^-1|\^\(-1\))|([+\-−*×])\s*\[([a-j])\])?(\))?$/i,
+    /^(?:([a-z]+)\(\s*)?(\[[a-j]\]|ans)\s*(?:(⁻¹|\^[-−]1|\^\([-−]1\))|([+\-−*×])\s*(\[[a-j]\]|ans))?\s*(\))?$/i,
   );
   if (m) {
     const [, op, k, inverse, sign, k2, end] = m,
@@ -105,19 +139,59 @@ function calculate(text, s) {
       );
     return inverse ? matrixOperation("inverse", mat) : mat;
   }
+  const power = text.match(/^(\[[a-j]\]|ans)\s*(²|³|\^\s*[-−+]?\d+)$/i);
+  if (power)
+    return matrixOperation(
+      "power",
+      matrix(power[1]),
+      null,
+      power[2] === "²" ? 2 : power[2] === "³" ? 3 : power[2].slice(1).trim(),
+    );
+  const scaled = text.match(/^(\[[a-j]\]|ans)\s*([*×÷/])\s*(.+)$/i);
+  const left = !scaled && text.match(/^(.+?)\s*[*×]\s*(\[[a-j]\]|ans)$/i);
+  if (scaled || left) {
+    const scalar = (scaled ? scaled[3] : left[1]).trim();
+    check(
+      /^[-−+]?(?:\d*\.?\d+(?:e[-−+]?\d+)?|[a-zθ]|ans|π|\([^()]+\))$/i.test(
+        scalar,
+      ),
+      "Use a single scale factor or enclose it in parentheses.",
+    );
+    const n = numberOf(scalar, s);
+    return matrixOperation(
+      "scale",
+      matrix(scaled ? scaled[1] : left[2]),
+      null,
+      scaled && /[÷/]/.test(scaled[2]) ? 1 / n : n,
+    );
+  }
+  throw Error("Use a matrix operation such as det(Ans), Ans×2 or Ans+[A].");
+}
+function calculate(text, s) {
+  const val = (t) => numberOf(t, s);
+  if (
+    text.includes("[") ||
+    (Array.isArray(s.ans?.[0]) && /\bans\b/i.test(text))
+  )
+    return matrixExpression(text, s);
   const list = (i) => {
-    const values = s.lists[i - 1];
+    const values = i === 0 ? s.ans : s.lists[i - 1];
+    if (i === 0)
+      check(
+        Array.isArray(values) && !Array.isArray(values[0]),
+        "Ans is not a list.",
+      );
     check(values?.length, "Fill L" + i + " in the list editor first.");
     return values;
   };
   if (/^l[1-6]$/i.test(text)) return list(text[1]);
-  if (text.startsWith("{") && text.endsWith("}"))
-    return argsOf(text.slice(1, -1)).map(val);
+  const listFor = (name) => list(name.length === 3 ? 0 : +name[1]);
   text = text
     .replace(
-      /\b(sum|mean|stddev|median|min|max|dim|prod|variance)\(\s*l([1-6])\s*\)/gi,
+      /\b(sum|mean|stddev|median|min|max|dim|prod|variance)\(\s*(l[1-6]|ans)\s*\)/gi,
       (_, op, index) => {
-        const values = list(index);
+        if (index.length === 3 && !Array.isArray(s.ans)) return _;
+        const values = listFor(index);
         const stats = summary(values.map((x) => ({ x, w: 1 })));
         const key = op.toLowerCase();
         const result =
@@ -130,8 +204,9 @@ function calculate(text, s) {
         return "(" + result + ")";
       },
     )
-    .replace(/\bl([1-6])\((\d+)\)/gi, (_, i, k) => {
-      const value = list(i)[+k - 1];
+    .replace(/\b(l[1-6]|ans)\((\d+)\)/gi, (_, i, k) => {
+      if (i.length === 3 && !Array.isArray(s.ans)) return _;
+      const value = listFor(i)[+k - 1];
       check(Number.isFinite(value), "List index is out of range.");
       return "(" + value + ")";
     });
@@ -154,7 +229,7 @@ function calculate(text, s) {
           ? "Try nDeriv(x²,x,3)."
           : "Use an expression, variable and two bounds.",
       );
-      const symbol = variable === "θ" ? "theta" : variable.toLowerCase();
+      const symbol = variableKey(variable);
       const fn =
         name === "solve"
           ? equation(body, s, symbol)
@@ -181,14 +256,28 @@ function calculate(text, s) {
           : values.reduce((a, b) => a * b, 1);
     }
   }
-  return compile(text, optionsOf(s, false, text))();
+  // Compile once and evaluate each row with the ordinary scalar precedence
+  // rules. Lists never silently fall back to a previous numeric answer.
+  let count = 0;
+  const options = optionsOf(s, false, text);
+  options.column = (data) => {
+    const rows = Array.isArray(data) ? data : list(data);
+    check(!Array.isArray(rows[0]), "Use a matrix operation.");
+    check(!count || rows.length === count, "Choose lists of equal length.");
+    count = rows.length;
+    return (i) => rows[i];
+  };
+  const fn = compile(text, options);
+  return count ? Array.from({ length: count }, (_, i) => fn(i)) : fn();
 }
 export function evaluate(input, s) {
   check(
     input && input.length <= 256,
     "Enter an expression of up to 256 characters.",
   );
-  const parts = input.split(/→|->/).map((v) => v.trim());
+  const parts = resolveListNames(input, s)
+    .split(/→|->/)
+    .map((v) => v.trim());
   const [text, store] = parts;
   check(
     parts.length <= 2 && parts.every(Boolean),
@@ -214,10 +303,10 @@ export function evaluate(input, s) {
       if (s.dataUI) s.dataUI.drafts[index] = value.map(String);
     } else {
       check(/^[a-zθ]$/i.test(store), "Choose a variable from A to Z or θ.");
-      s.variables[store === "θ" ? "theta" : store.toLowerCase()] = value;
+      s.variables[variableKey(store)] = value;
     }
   }
-  if (!rows) s.ans = value;
+  s.ans = matrix ? value.map((r) => r.slice()) : rows ? value.slice() : value;
   return value;
 }
 export function showValue(value, s) {

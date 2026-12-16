@@ -169,6 +169,78 @@ function UI(t) {
     );
   return { q, all, w, keys, mode, answer, field };
 }
+test("Vars and Recall accept the same letter keys as the expression line", (t) => {
+  const { keys, mode, answer, field, all, q } = UI(t);
+  keys("1", "7", "STO→", "Alpha", "Math", "Enter");
+  keys("Clear", "2nd", "STO→", "Alpha", "Math");
+  mode("Calculate");
+  assert.equal(field().value, "17");
+  keys("+", "Vars", "Alpha", "Math", "Enter");
+  answer(34);
+  keys("Clear", "2nd", "STO→", "Alpha", "Apps");
+  mode("Recall");
+  assert.match(q(".calc-message").textContent, /Store a value/);
+  keys("Clear");
+  for (const [name, symbol] of [
+    ["Parametric", "t"],
+    ["Polar", "θ"],
+    ["Sequence", "n"],
+    ["Function", "x"],
+  ]) {
+    keys("Y=");
+    all(".calc-type button")
+      .find((b) => b.textContent === name)
+      .click();
+    keys("ON", "Clear", "6", "STO→", "X,T,θ,n");
+    assert.equal(field().value, "6→" + symbol);
+    keys("Enter", "Clear", "2nd", "STO→", "X,T,θ,n");
+    assert.equal(field().value, "6");
+  }
+});
+test("A trig key, a variable, Alpha E and EE retain their separate meanings", (t) => {
+  const { keys, field, answer, q } = UI(t);
+  keys("2", "STO→", "Alpha", "Math", "Enter");
+  keys("3", "STO→", "Alpha", "Apps", "Enter");
+  keys(
+    "Y=",
+    "Clear",
+    "Alpha",
+    "Math",
+    "X,T,θ,n",
+    "x²",
+    "+",
+    "Alpha",
+    "Apps",
+    "X,T,θ,n",
+  );
+  assert.equal(q(".calc-curve input").value, "A×x²+B×x");
+  keys("Graph");
+  assert.ok(q(".calc-plot"));
+  keys(
+    "ON",
+    "Clear",
+    "Alpha",
+    "Math",
+    "sin",
+    "2nd",
+    "^",
+    "÷",
+    "2",
+    ")",
+    "Enter",
+  );
+  answer(2);
+  keys("4", "STO→", "Alpha", "sin", "Enter", "2", "Alpha", "sin", "3");
+  assert.equal(field().value, "2×E×3");
+  keys("Enter");
+  answer(24);
+  keys("2", "2nd", ",", "3", "Enter");
+  answer(2000);
+  keys("2nd", "(", "1", ",", "2", "2nd", ")", "Enter", "×", "2", "Enter");
+  answer("{2, 4}");
+  keys("STO→", "2nd", "1", "Enter");
+  answer("{2, 4}");
+});
 test("Each secondary and Alpha route opens its intended panel and keeps Quit available", (t) => {
   const { keys, mode, q } = UI(t);
   for (const [prefix, commands] of [

@@ -304,10 +304,11 @@ export function mountTag(host, download) {
         const name = sidecar
           ? file.name + ".xmp"
           : base + "-tagged." + suffix[format];
-        download(
+        const saved = await download(
           name,
           new Blob([bytes], { type: sidecar ? mime.XMP : mime[format] }),
         );
+        if (saved === false || id !== generation) return;
         if (JSON.stringify(snapshot) === JSON.stringify(values)) dirty = false;
         message.textContent = sidecar
           ? "Keep " + name + " beside the original file."
