@@ -1,3 +1,36 @@
+import { packLink } from "./packs.js";
+import * as visionPack from "./vision/pin.js";
+import * as ocrPack from "./ocr/pin.js";
+import * as voicePack from "./transcript/pin.js";
+import { registerRemux } from "./remux/index.js";
+import { registerPNGTool } from "./pngtool/index.js";
+import { intent, normalize, prefill } from "./find.js";
+import { registerVision } from "./vision/index.js";
+import { registerTranscript } from "./transcript/index.js";
+import { registerPDFAssets } from "./pdfassets/index.js";
+import { registerPDFSecure } from "./pdfsecure/index.js";
+import { registerOCR } from "./ocr/index.js";
+import { registerVideoExtra } from "./videoextra/index.js";
+import { registerSpeech } from "./speech/index.js";
+import { registerPixConvert } from "./pixconvert/index.js";
+import { registerConversion } from "./bench/conversion.js";
+import { registerOffice } from "./office/index.js";
+import { registerMotion } from "./bench/motion.js";
+import { registerScan } from "./scan/index.js";
+import { registerDocuments } from "./documents/index.js";
+import { registerUtilities } from "./bench/math.js";
+import { registerDesign } from "./bench/design.js";
+import { registerTables } from "./bench/tables.js";
+import { registerReader } from "./reader/index.js";
+import { registerVideo } from "./video/index.js";
+import { registerArt } from "./artwork/index.js";
+import { registerFiles } from "./bench/files.js";
+import { registerSound } from "./sound/index.js";
+import { registerPictures } from "./pictures/index.js";
+import { registerPDF } from "./pdfplus/index.js";
+import { registerCrypto } from "./bench/crypto.js";
+import { registerWriting } from "./bench/text.js";
+import { openPDF } from "./bench/engines.js";
 import { syscalls } from "./syscall.js";
 import { mountRouter } from "./route.js";
 import { encodeLimited } from "./encode-limit.js";
@@ -50,6 +83,40 @@ import {
   NotebookPen,
   Layers,
   FilePenLine,
+  AudioLines,
+  Film,
+  Scissors,
+  SquareDashed,
+  Ruler,
+  Table2,
+  ListFilter,
+  FileDiff,
+  LockKeyhole,
+  Fingerprint,
+  Regex,
+  CalendarDays,
+  TimerReset,
+  FileDown,
+  MonitorPlay,
+  Camera,
+  Focus,
+  FileText,
+  Boxes,
+  ClipboardList,
+  Blend,
+  SquareRoundCorner,
+  Square,
+  Music,
+  NotebookText,
+  LibraryBig,
+  BetweenHorizontalStart,
+  FolderOpen,
+  GalleryHorizontal,
+  ListChecks,
+  FileChartColumn,
+  Tags,
+  Paperclip,
+  ArrowLeftRight,
 } from "lucide";
 import { mountStudy } from "./study/study.js";
 import QRCode from "qrcode";
@@ -114,6 +181,40 @@ const icons = {
   NotebookPen,
   Layers,
   FilePenLine,
+  AudioLines,
+  Film,
+  Scissors,
+  SquareDashed,
+  Ruler,
+  Table2,
+  ListFilter,
+  FileDiff,
+  LockKeyhole,
+  Fingerprint,
+  Regex,
+  CalendarDays,
+  TimerReset,
+  FileDown,
+  MonitorPlay,
+  Camera,
+  Focus,
+  FileText,
+  Boxes,
+  ClipboardList,
+  Blend,
+  SquareRoundCorner,
+  Square,
+  Music,
+  NotebookText,
+  LibraryBig,
+  BetweenHorizontalStart,
+  FolderOpen,
+  GalleryHorizontal,
+  ListChecks,
+  FileChartColumn,
+  Tags,
+  Paperclip,
+  ArrowLeftRight,
 };
 const $ = (s) => document.querySelector(s),
   draw = (root) =>
@@ -152,7 +253,12 @@ const empty = $("#empty");
 const tabs = [...document.querySelectorAll("#views button")];
 function tool(title, cat, sym, info, render, aliases = "") {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  const index = [title, cat, info, aliases].join(" ").toLowerCase();
+  if (!slug || tools.some((t) => t.slug === slug))
+    throw Error("Duplicate tool: " + title);
+  const index = [title, cat, info, aliases, slug]
+    .join(" ")
+    .toLowerCase()
+    .replace(/[-_]/g, " ");
   tools.push({ title, cat, sym, info, render, slug, index });
 }
 function badge(t) {
@@ -181,8 +287,9 @@ function createCard(t, id) {
   shelf.append(card);
 }
 function list() {
-  const query = search.value.trim().toLowerCase();
-  const terms = query.split(/\s+/);
+  const query = normalize(search.value);
+  const suggested = intent(query);
+  const terms = query.split(/[\s_-]+/);
   const candidates =
     tab === 2
       ? recent
@@ -193,8 +300,29 @@ function list() {
     (t) =>
       (tab !== 1 || pins.has(t.title)) &&
       (!category.value || category.value === t.cat) &&
-      terms.every((term) => t.index.includes(term)),
+      (t.title === suggested?.title ||
+        terms.every((term) => t.index.includes(term))),
   );
+  if (query) {
+    const rank = (t) => {
+      if (t.title === suggested?.title) return -1;
+      const name = t.title.toLowerCase();
+      return name === query
+        ? 0
+        : name.startsWith(query)
+          ? 1
+          : terms.every((v) => name.includes(v))
+            ? 2
+            : 3;
+    };
+    items.sort((a, b) => rank(a) - rank(b));
+  }
+  for (const b of document.querySelectorAll("#collections button")) {
+    b.setAttribute(
+      "aria-pressed",
+      String(category.value === b.dataset.category),
+    );
+  }
   tabs.forEach((b, i) => {
     b.classList.toggle("active", i === tab);
     b.setAttribute("aria-pressed", String(i === tab));
@@ -1613,6 +1741,63 @@ tool(
     });
   },
 );
+// Each tool owns only the current dialog. Clean up media, workers and object URLs on exit.
+const cleanups = [];
+const kit = {
+  openPDF,
+  textFile: (name, text) =>
+    download(name, new Blob([text], { type: "text/plain;charset=utf-8" })),
+  tool,
+  work,
+  field,
+  files,
+  selected,
+  node,
+  button,
+  line,
+  download,
+  status,
+  output,
+  live,
+  transform,
+  number,
+  decodePhoto,
+  onClose(fn) {
+    cleanups.push(fn);
+  },
+  active() {
+    const owner = session;
+    return () => session === owner;
+  },
+};
+registerWriting(kit);
+registerCrypto(kit);
+registerPDF(kit);
+registerPictures(kit);
+registerSound(kit);
+registerFiles(kit);
+registerArt(kit);
+registerVideo(kit);
+registerReader(kit);
+registerTables(kit);
+registerDesign(kit);
+registerUtilities(kit);
+registerDocuments(kit);
+registerScan(kit);
+registerMotion(kit);
+registerOffice(kit);
+registerConversion(kit);
+registerPixConvert(kit);
+registerSpeech(kit);
+registerVideoExtra(kit);
+registerOCR(kit);
+registerPDFSecure(kit);
+registerPDFAssets(kit);
+registerTranscript(kit);
+registerVision(kit);
+registerPNGTool(kit);
+registerRemux(kit);
+// Additional tool registrations
 function receiveFiles(event, transfer) {
   const picker = work.querySelector('input[type="file"]:not([hidden])');
   if (!picker || !transfer?.files?.length) return;
@@ -1627,6 +1812,7 @@ function receiveFiles(event, transfer) {
     const supported = types.some(
       (x) =>
         file.type === x ||
+        (x.endsWith("/*") && file.type.startsWith(x.slice(0, -1))) ||
         (x.startsWith(".") && file.name.toLowerCase().endsWith(x)),
     );
     if (types.length && !supported) {
@@ -1667,6 +1853,13 @@ let disposeWorkspace;
 let current = null,
   releasePreview;
 function cleanTool() {
+  for (const release of cleanups.splice(0)) {
+    try {
+      release();
+    } catch (error) {
+      console.error("Tool cleanup failed", error);
+    }
+  }
   disposeWorkspace?.();
   disposeWorkspace = undefined;
   releasePreview?.();
@@ -1674,7 +1867,7 @@ function cleanTool() {
   dlg.classList.remove("dropping");
   work.replaceChildren();
 }
-function openTool(t, fromURL = false) {
+function openTool(t, fromURL = false, preset) {
   if (dlg.open) return;
   clearRoutes();
   session++;
@@ -1686,6 +1879,7 @@ function openTool(t, fromURL = false) {
   if (t.card)
     $("#symbol").append(t.card.querySelector(".badge").cloneNode(true));
   t.render();
+  if (preset?.title === t.title) prefill(work, preset.values);
   if (t.slug) {
     recent = [t.title, ...recent.filter((n) => n !== t.title)].slice(0, 12);
     save("recent", recent);
@@ -1747,7 +1941,8 @@ dlg.onclick = (e) => {
 $("#shelf").onclick = (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.open !== undefined) return openTool(tools[+b.dataset.open]);
+  if (b.dataset.open !== undefined)
+    return openTool(tools[+b.dataset.open], false, intent(search.value));
   const t = tools[+b.dataset.pin],
     name = t.title;
   const next = t.card.nextElementSibling || t.card.previousElementSibling;
@@ -1793,9 +1988,34 @@ $("#about").onclick = () =>
       );
       node(
         "p",
-        "For offline use, save the HTML file and open it in a modern desktop browser. Use / to search and Enter to open the first result.",
+        "For offline use, save the HTML file and open it in a modern desktop browser. Press / to search and Enter to open the first result.",
       );
       button("Save offline copy", saveOffline);
+      const packs = node("details", "", "mk-packs");
+      node("summary", "Optional offline downloads", "", packs);
+      node(
+        "p",
+        "These packs are separate from the HTML file. Save the ones you need, then select the downloaded file inside its tool. Each pack is verified locally and stays available until you forget it or reload the tab.",
+        "",
+        packs,
+      );
+      for (const [label, pin, features] of [
+        ["OCR", ocrPack, "Read English and Hindi from images and PDF scans."],
+        [
+          "vision",
+          visionPack,
+          "Remove backgrounds, detect objects and upscale images.",
+        ],
+        [
+          "voice",
+          voicePack,
+          "Transcribe local recordings and export captions.",
+        ],
+      ]) {
+        const row = node("div", "", "mk-pack-row", packs);
+        packLink(row, pin, label);
+        node("small", features, "file-hint", row);
+      }
       let snapshot;
       const clear = button(
         "Clear favorites and recents",
@@ -1830,6 +2050,17 @@ $("#about").onclick = () =>
   });
 for (const cat of [...new Set(tools.map((t) => t.cat))].sort())
   category.add(new Option(cat, cat));
+const collections = $("#collections");
+for (const item of category.options) {
+  const name = item.value;
+  if (!name) continue;
+  const b = node("button", name, "", collections);
+  b.dataset.category = name;
+  b.onclick = () => {
+    category.value = category.value === name ? "" : name;
+    list();
+  };
+}
 category.onchange = list;
 search.oninput = list;
 document.onkeydown = (e) => {

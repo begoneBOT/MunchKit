@@ -2,13 +2,13 @@
 
 [Open MunchKit](https://begonebot.github.io/MunchKit/) · [Download the HTML file](https://github.com/begoneBOT/MunchKit/raw/refs/heads/main/docs/index.html)
 
-A personal toolbox that fits in one HTML file. Search with **/**, press **Enter** to open the first match, or star the tools you use most.
+A personal desktop toolbox by Munch. The main app is one HTML file. Optional recognition models are separate downloads. Search with **/**, press **Enter** to open the first match, or star the tools you use most.
 
 The app opens in black mode. Use the sun or moon in the header to change the theme. It remembers your choice when local storage is available. Bookmark an open tool to return directly to it, for example [Merge PDFs](https://begonebot.github.io/MunchKit/#merge-pdfs). The URL holds only the tool name.
 
 ## Start with a file
 
-Open `docs/index.html`. Choose files at the top or drop them onto the homepage. Select a suggested tool to load the same files in their original order. Choose **Clear** to release the selection. Suggestions use short file headers and extensions. A file that looks like a PDF can still fail when opened. Text and CSV are suggested by extension.
+Choose files at the top or drop them onto the homepage. Select a suggested tool to load the same files in their original order. Choose **Clear** to release the selection. Suggestions use short file headers and extensions. A file that looks like a PDF can still fail when opened. Text and CSV are suggested by extension.
 
 In **Image compressor**, enter a maximum in decimal KB for a strict upload limit. Leave it blank for one encoding pass. For JPEG and WebP the quality setting is a ceiling. The compressor tries up to seven quality levels and checks the blob size before download. It preserves the requested dimensions. If the target is impossible, set a smaller width or change format. PNG never uses lossy quality. Re-encoding can remove tags and JPEG cannot preserve transparency. Use MunchTag for credit edits.
 
@@ -28,20 +28,40 @@ Inspired by [W3Challs](https://syscalls.w3challs.com/?arch=mips_o32). The 436 en
 
 ## Use offline
 
-On the live site choose **Offline use & credits → Save offline copy**, then open the downloaded HTML file in a modern desktop browser. The file includes the JavaScript, fonts, styles and credits. You can also open `docs/index.html` directly from a checkout.
+Choose **Offline use & credits → Save offline copy**. Open the downloaded HTML in a current desktop browser. The copy contains the app, fonts and credits. It excludes your files, preferences and study history. Export your sets separately before switching browser profiles. You can also open `docs/index.html` directly.
 
-## What's included
+### Optional downloads
 
-- **Study** — [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall) turns study lists and screenshots into flashcards, written quizzes, multiple-choice rounds and printable tests.
-- **Math** — [MunchCalc](https://begonebot.github.io/MunchKit/#munchcalc) has a scientific keypad, three function plots, tracing and a value table.
-- **Images** — Compress, convert, resize, crop, rotate, adjust and watermark photos.
-- **PDF** — Merge documents, extract and reorder pages, rotate pages or turn photos into a PDF.
-- **Text** — [Count words and special characters](https://begonebot.github.io/MunchKit/#word-counter), generate URL slugs, number lines, change case, clean lines, replace text and preview Markdown.
-- **Developer** — Format JSON, encode and decode Base64 and URL components, generate UUIDs and convert Unix times.
-- **Data and files** — Convert CSV and JSON, compare data sizes, calculate SHA-256 and create ZIP archives.
-- **Design and utilities** — Pick colors, build gradients, generate QR codes and passwords, calculate percentages and compare dates.
+These models load only when you choose the saved pack inside a tool. Save them before going offline. MunchKit checks their size and SHA-256 digest and keeps verified packs in memory until you reload or use **Forget pack**. A downloaded pack stays on disk until you delete it.
 
-The toolkit contains 37 tools. Inspired by [Jellykit](https://jellykit.site/), MunchKit is an independent implementation with its own design and a smaller catalog.
+| Pack | What it adds | What to check |
+| --- | --- | --- |
+| [OCR · 5.2 MiB](https://begonebot.github.io/MunchKit/MunchKit-OCR.pack) | [Image and PDF OCR](https://begonebot.github.io/MunchKit/#image-and-pdf-ocr) reads English, Hindi or both. Up to 12 pages at a time. | Check names, numbers and line breaks in the editable output. JSON contains the original readings. |
+| [Vision · 11.4 MiB](https://begonebot.github.io/MunchKit/MunchKit-Vision.pack) | [Remove backgrounds](https://begonebot.github.io/MunchKit/#background-remover), [detect objects](https://begonebot.github.io/MunchKit/#object-detector) or [enlarge a small image 3×](https://begonebot.github.io/MunchKit/#upscale-image). | Check edges, labels and reconstructed details. The detector knows 80 categories. |
+| [Voice · 31.9 MiB](https://begonebot.github.io/MunchKit/MunchKit-Voice.pack) | [Transcribe audio and video](https://begonebot.github.io/MunchKit/#transcribe-audio-video) using multilingual Whisper tiny. Edit passages, save TXT, SRT or VTT, or print a PDF. | Use a browser-readable track up to 5 minutes and 64 MiB. Compare the draft and approximate timestamps with the recording. |
+
+## What’s included
+
+Use the category buttons or search for a task. Try **PDF to JPG**, **compress PDF to 100 KB**, **Excel to JSON**, **sort lines**, **circle crop** or **Hindi OCR**. Press Enter to open the first match with the matching format or settings. Nothing is exported until you choose an action.
+
+- **Study and math** include [MunchRecall](https://begonebot.github.io/MunchKit/#munchrecall), [MunchCalc](https://begonebot.github.io/MunchKit/#munchcalc), loan schedules, ratios, units and date calculations.
+- **Images** include a batch converter, contact sheets, crops, frames, photo effects, print dimensions, signatures, animated GIFs, a PNG optimizer and [metadata tools](https://begonebot.github.io/MunchKit/#munchtag).
+- **PDF and Office** include a viewer, page organizer, booklet layout, text and image extraction, annotations, forms, comparison, compression, passwords and document conversions. [Document scanner](https://begonebot.github.io/MunchKit/#document-scanner) straightens selected photos and checks the size of a combined PDF.
+- **Audio and video** include trimming, tempo and pitch, waveform and spectrogram views, noise reduction, caption editing, screen recording, stabilization and two-recording sync. [Remux video](https://begonebot.github.io/MunchKit/#remux-video) moves compatible tracks between MKV, WebM, MP4 and MOV without re-encoding.
+- **Text and data** include [word and special character counts](https://begonebot.github.io/MunchKit/#word-counter), document previews, differences, cleaning, CSV checks, Excel and JSON conversion.
+- **Files and developer tools** include file comparison, checksums, ZIP creation and extraction, batch rename, local encryption, formatting, regular expressions, URL inspection and the Linux reference.
+- **Design and utilities** include color contrast and palettes, CSS effects, QR codes and the customizable password and passphrase generator.
+
+The [catalog fixture](tests/catalog.json) lists every card. Several related actions live in one editor. [Jellykit](https://jellykit.site/) and [xfiles](https://xfiles.tech/) provided inspiration for MunchKit’s original implementation.
+
+### File and format limits
+
+- **PDF** tools have individual limits. Most viewers and converters take up to 16 MiB. Rewriting can affect forms and signatures. Compress PDF and Mask PDF create image-only pages. Check every page before sharing. Annotation and visual signatures do not redact underlying content.
+- **Passwords** apply to a new PDF copy. Only change or remove a password you know on an unrestricted PDF you can edit. Restrictions on new copies depend on reader support. File and text encryption use a separate MunchKit AES-GCM format with a random salt and IV. Keep the passphrase and original extension separately.
+- **Office** conversions are purpose-specific. DOC and DOCX yield editable body paragraphs. Review hidden or tracked text before export. The PDF output uses Western European fonts. PDF to Word reflows text, slides contain page images and table extraction needs review. Excel export reads stored cell values without calculating formulas. CSV output escapes formula-like cells.
+- **Pictures** can lose EXIF, location and credit fields when re-encoded. Use MunchTag when you need to preserve the image stream and edit attribution. PNG compressor supports non-interlaced still PNGs up to 8 bits per channel, 6 megapixels and 24 MiB. Reducing the palette or dimensions requires explicit selection.
+- **Media** format support depends on the browser and codecs. Short media edits run in real time. Keep the tab visible and check playback before relying on an export. Camera, microphone and screen recording need explicit browser permission. Read-aloud uses available local speech voices.
+- **Size targets** in KB and MB are decimal. PDF compression uses binary KiB. Search rounds down when converting a decimal ceiling to whole KiB. An impossible size request can fail and require lower dimensions or a different output format.
 
 ## Study with MunchRecall
 
@@ -89,15 +109,15 @@ Switch between passwords and passphrases. Adjust character groups, minimum count
 
 ## Privacy and limits
 
-The hosted page makes an initial request to GitHub Pages. The tools process inputs in the tab. No backend, analytics, external scripts or file uploads are needed. Theme, favorites and recent tool names use browser storage when available. Files you export and text you copy are under your control.
+The hosted page loads from GitHub Pages. Optional downloads and external reference links open only when you choose them. Tools process files in the tab. The app has no backend, tracking, cloud inference or file uploads. Theme, favorites and recent tool names use browser storage when available. Files you export and text you copy are under your control.
 
-Use standard unencrypted PDFs. Forms, signatures and annotations may change in the output. Inspect the result before replacing an original. File selection is limited to 120 MiB per operation and large files may exceed available memory. Image formats and filters depend on the browser. CSV export escapes spreadsheet formulas.
+Use trusted files. Keep originals and check the new copies. Most operations accept at most 120 MiB total. Individual tools can impose smaller limits. Private or local-file browsing can limit persistent storage.
 
 ## Development
 
 The [study module guide](src/study/README.md) describes the data model and browser checks.
 
-The PDF engine initializes on the first PDF operation. Its code stays inside the HTML file so the offline copy works without a connection. The build checks for unexpected script dependencies.
+PDF, audio, animation and image engines are embedded as compressed resources. The app unpacks them on demand. Network connections are blocked by the content security policy. The normal build assembles OCR from pinned npm assets and verifies prebuilt optional downloads against checked-in digests.
 
 Use Node.js 24 or newer and npm.
 
@@ -109,7 +129,16 @@ npm test
 
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
-The app code is MIT licensed. See [credits](docs/credits.txt) for the licenses of bundled dependencies and fonts.
+Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Browser tests use disposable offline contexts and synthetic files. They open the entire catalog and verify downloads and privacy. To install Playwright WebKit separately, use `npx playwright-core install webkit`.
+
+To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
+
+## Credits
+
+MunchKit’s original code is MIT licensed. Third-party components retain their licenses, recorded in [credits](docs/credits.txt) or in the relevant pack. The app uses the [LAME](https://lame.sourceforge.io/) MP3 encoder through [@breezystack/lamejs 1.2.7](https://www.npmjs.com/package/@breezystack/lamejs/v/1.2.7), licensed under [LGPL 3.0](licenses/LGPL-3.0.txt) with [GPL 3.0](licenses/GPL-3.0.txt).
+
+- [JavaScript encoder source and build files](docs/lamejs-1.2.7-source.zip) come from the [exact upstream revision](https://github.com/shijinyu/lamejs/tree/1fb0ef5fa177413107e2e107d054a9b994e3f79c). The bundled ES module is unmodified. You can modify, debug and replace this module. After installing MunchKit dependencies, replace `node_modules/@breezystack/lamejs/dist/lamejs.js` with a compatible build, run `npm run build` and open the rebuilt HTML. The source package builds with pnpm and Vite.
+- The remux worker uses [Mediabunny 1.66.8](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz). Its unmodified source is under MPL 2.0. See [the notice](src/remux/NOTICE.txt).
 
 ## Research
 

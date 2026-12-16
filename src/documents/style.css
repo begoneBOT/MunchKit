@@ -1,0 +1,166 @@
+.doc-entries,
+.doc-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.doc-editor {
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+#work .doc-page {
+  max-height: none;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.doc-sheet {
+  --accent: #12685d;
+  overflow-wrap: anywhere;
+  color: #1c2532;
+  background: white;
+  color-scheme: light;
+  font: 15px/1.5 var(--body);
+}
+.doc-sheet[data-accent="Indigo"] {
+  --accent: #4047a2;
+}
+.doc-sheet[data-accent="Copper"] {
+  --accent: #97450e;
+}
+.doc-sheet[data-accent="Black"] {
+  --accent: #202020;
+}
+.doc-sheet[data-font="Classic"] {
+  font-family: Georgia, serif;
+}
+.doc-sheet[data-font="Compact"] {
+  font-size: 13px;
+  line-height: 1.32;
+}
+#work .doc-sheet {
+  padding: clamp(18px, 4vw, 36px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 70vh;
+}
+#work .doc-sheet:empty {
+  display: none;
+}
+.doc-sheet :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--accent);
+  margin: 1em 0 0.35em;
+  line-height: 1.2;
+  break-after: avoid;
+}
+.doc-sheet h1 {
+  font-size: 2em;
+  font-family: inherit;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+.doc-sheet h2 {
+  font-size: 1.35em;
+}
+.doc-sheet > :first-child {
+  margin-top: 0;
+}
+#work .doc-sheet p,
+.doc-sheet p {
+  font: inherit;
+  margin: 0.55em 0;
+  color: inherit;
+}
+.doc-sheet :is(ol, ul) {
+  padding-left: 1.3em;
+  margin: 0.4em 0;
+}
+.doc-sheet pre {
+  white-space: pre-wrap;
+  color: inherit;
+  background: #f3f5f5;
+  max-height: none;
+  overflow: visible;
+  padding: 0.7em;
+}
+.doc-sheet blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1em;
+  margin: 1em 0;
+}
+.doc-sheet table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+.doc-sheet :is(td, th) {
+  border: 1px solid #bcc2c9;
+  text-align: start;
+  padding: 0.4em;
+}
+.doc-sheet :is(tr, li) {
+  break-inside: avoid;
+}
+.doc-role {
+  font-weight: 650;
+  font-size: 1.25em;
+}
+.doc-contact {
+  font-size: 0.92em;
+  color: #364152;
+  margin: 0.25em 0 0.8em;
+}
+.doc-summary {
+  white-space: pre-line;
+}
+.doc-resume h2 {
+  font-size: 0.95em;
+  font-weight: 750;
+  border-bottom: 1.5px solid;
+  padding-bottom: 0.3em;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-top: 1.25em;
+}
+.doc-entry {
+  margin: 0.55em 0 0.8em;
+  break-inside: avoid;
+}
+.doc-item-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+.doc-item-heading span {
+  font-size: 0.92em;
+  color: #364152;
+}
+#document-print {
+  display: none;
+}
+@media print {
+  body:has(> #document-print) {
+    background: white;
+    color: black;
+    color-scheme: light;
+    overflow: visible !important;
+  }
+  body:has(> #document-print) > :not(#document-print),
+  body:has(> #document-print) dialog::backdrop {
+    display: none !important;
+  }
+  #document-print {
+    display: block;
+    font-size: 11pt;
+  }
+  #document-print[data-font="Compact"] {
+    font-size: 10pt;
+  }
+}

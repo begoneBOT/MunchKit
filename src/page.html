@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+      content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; media-src blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'"
     />
     <meta name="theme-color" content="#000000" />
     <meta
       name="description"
-      content="37 tools by Munch for study, images, PDFs and everyday work. Use them in your browser or save a copy for offline use."
+      content="Offline tools by Munch for study, images, PDFs and everyday work. Use them in your browser or save a copy for offline use."
     />
     <title>MunchKit · Local tools</title>
     <link
@@ -57,7 +57,7 @@
       <section class="hero">
         <div class="intro">
           <h1>Your workbench<span>.</span></h1>
-          <p>Quick tools for studying, files, images and code.</p>
+          <p>Study, edit files and work with media in your browser.</p>
           <label class="search"
             ><i data-lucide="search"></i
             ><input
@@ -73,7 +73,12 @@
           >
           <button id="pick-files" aria-controls="routes">Choose files</button>
           <span class="route-hint">or drop them here to find tools</span>
-          <section id="routes" aria-label="Suggested tools" aria-live="polite" hidden></section>
+          <section
+            id="routes"
+            aria-label="Suggested tools"
+            aria-live="polite"
+            hidden
+          ></section>
         </div>
         <div class="art" aria-hidden="true"><!--ART--></div>
       </section>
@@ -93,6 +98,7 @@
           </select>
         </div>
       </div>
+      <div id="collections" role="group" aria-label="Browse by category"></div>
       <div id="filters" hidden>
         <span id="count"></span
         ><button id="reset">Clear filters <i data-lucide="x"></i></button>
@@ -119,6 +125,7 @@
     <template id="credits">
       <pre><!--LICENSES--></pre>
     </template>
+    <!--PACKS-->
     <script>
       /*JS*/
     </script>

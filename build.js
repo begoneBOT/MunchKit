@@ -1,3 +1,6 @@
+import { buildContainers } from "./scripts/build-containers.mjs";
+import { buildPDFSecure } from "./scripts/build-pdfsecure.mjs";
+import { gzipSync } from "node:zlib";
 import { build, transform } from "esbuild";
 import {
   readFileSync as read,
@@ -32,6 +35,13 @@ let css = (
       "study/print",
       "calc/calc",
       "tag/editor",
+      "pictures/style",
+      "artwork/style",
+      "reader/style",
+      "pdfassets/style",
+      "documents/style",
+      "scan/style",
+      "bench/style",
     ]
       .map((f) => read("src/" + f + ".css", "utf8"))
       .join("\n"),
@@ -54,7 +64,107 @@ for (const font of ["space-grotesk", "dm-sans"]) {
     ) +
     ') format("woff2")}';
 }
-let notices = "Linux v6.12 MIPS O32 reference data\narch/mips/kernel/syscalls/syscall_o32.tbl (GPL-2.0 WITH Linux-syscall-note)\nGeneric parameter facts from include/linux/syscalls.h (GPL-2.0-only)\nhttps://github.com/torvalds/linux/tree/v6.12\n\n";
+// Embed compressed auxiliary engines in inert tags. Unpack only on first use.
+const packs = [];
+function pack(name, source) {
+  const b64 = gzipSync(source, { level: 9 }).toString("base64");
+  packs.push(
+    '<script id="pack-' +
+      name +
+      '" type="application/octet-stream">' +
+      b64 +
+      "</script>",
+  );
+}
+packages.add("node_modules/pdfjs-dist");
+pack("pdf", read("node_modules/pdfjs-dist/build/pdf.min.mjs"));
+pack(
+  "pdf-worker",
+  (
+    await transform(
+      read("node_modules/pdfjs-dist/build/pdf.worker.min.mjs", "utf8"),
+      {
+        format: "iife",
+        target: "es2022",
+        minify: true,
+        legalComments: "inline",
+      },
+    )
+  ).code,
+);
+packages.add("node_modules/@breezystack/lamejs");
+pack("mp3", read("node_modules/@breezystack/lamejs/dist/lamejs.js"));
+for (const [id, pkg] of [
+  ["qr", "jsqr"],
+  ["gif", "gifenc"],
+]) {
+  packages.add("node_modules/" + pkg);
+  const part = await build({
+    stdin: {
+      contents:
+        id === "gif"
+          ? 'import {GIFEncoder,quantize,applyPalette} from "gifenc"; export default {GIFEncoder,quantize,applyPalette};'
+          : 'import jsQR from "jsqr"; export default jsQR;',
+      resolveDir: process.cwd(),
+    },
+    bundle: true,
+    format: "esm",
+    minify: true,
+    write: false,
+    target: "es2022",
+  });
+  pack(id, part.outputFiles[0].contents);
+}
+const gifWorker = await build({
+  entryPoints: ["src/bench/gif-worker.js"],
+  bundle: true,
+  minify: true,
+  write: false,
+  target: "es2022",
+});
+pack("frames", gifWorker.outputFiles[0].contents);
+const remux = await build({
+  entryPoints: ["src/remux/worker.js"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  minify: true,
+  legalComments: "inline",
+  target: "es2022",
+  metafile: true,
+});
+if (
+  remux.outputFiles.length !== 1 ||
+  Object.values(remux.metafile.outputs).some((o) => o.imports.length)
+)
+  throw Error("Remux worker must be self-contained.");
+pack("remux", remux.outputFiles[0].contents);
+packages.add("node_modules/mediabunny");
+const containers = await buildContainers();
+pack("containers", containers.worker);
+const secure = await buildPDFSecure();
+pack("pdfsecure", secure.worker);
+pack("pdfsecure-wasm", secure.wasm);
+let notices =
+  "Linux v6.12 MIPS O32 reference data\narch/mips/kernel/syscalls/syscall_o32.tbl (GPL-2.0 WITH Linux-syscall-note)\nGeneric parameter facts from include/linux/syscalls.h (GPL-2.0-only)\nhttps://github.com/torvalds/linux/tree/v6.12\n\n";
+notices += secure.notices;
+notices += containers.notices;
+notices += read("src/remux/NOTICE.txt", "utf8") + "\n\n";
+notices +=
+  "MP3 encoding uses LAME (https://lame.sourceforge.io/) via the unmodified @breezystack/lamejs 1.2.7 distribution, LGPL-3.0. Sources and replacement instructions are in the MunchKit README.\n\n";
+notices +=
+  "The corresponding JavaScript source and build files are available at https://begonebot.github.io/MunchKit/lamejs-1.2.7-source.zip" +
+  "\n\n";
+for (const type of ["LGPL", "GPL"])
+  notices += read("licenses/" + type + "-3.0.txt", "utf8") + "\n\n";
+notices +=
+  "omggif 1.0.10\n" +
+  read("node_modules/omggif/omggif.js", "utf8")
+    .split("\n")
+    .slice(0, 21)
+    .map((s) => s.slice(3))
+    .join("\n") +
+  "\n\n";
 for (const pkg of [...packages].sort()) {
   const license = ls(pkg).find((f) =>
     /^(license|licence|copying)(\.|$)/i.test(f),
@@ -71,10 +181,15 @@ notices =
     .trimEnd() + "\n";
 write("docs/credits.txt", notices);
 const html = read("src/page.html", "utf8")
+  .replace("<!--PACKS-->", () => packs.join("\n"))
   .replace("/*CSS*/", () => css)
   .replace("<!--ART-->", () => read("src/box.svg", "utf8"))
   .replace("/*JS*/", () =>
-    out.outputFiles[0].text.replace(/<\/script/gi, "<\\/script"),
+    // Escape the significant space at the end of pdf-lib's xref rows
+    // so patch/whitespace tools cannot alter the generated document.
+    out.outputFiles[0].text
+      .replaceAll("` \n`", "`\\x20\n`")
+      .replace(/<\/script/gi, "<\\/script"),
   )
   .replace("<!--LICENSES-->", () =>
     notices.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),

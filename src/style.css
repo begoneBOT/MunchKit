@@ -980,22 +980,108 @@ dialog.dropping input[type="file"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-#pick-files,#routes button{border:1px solid var(--line);border-radius:10px;font-size:14px;padding:9px 13px;font-weight:650;background:var(--paper)}
-#pick-files{margin:17px 8px 0 0}
-.route-hint{font-size:14px;color:var(--hint)}
-#routes:not([hidden]){margin-top:15px;padding:14px;background:var(--soft);border-radius:14px;display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-#routes strong{font-size:14px;flex:1 1 70%;min-width:0;overflow-wrap:anywhere}
-#routes button:nth-child(3),#pick-files:hover,#routes button:hover{background:var(--ink);color:var(--bg)}
-.file-hover main{outline:3px dashed var(--orange);outline-offset:4px}
-dialog:has(.abi){width:min(96vw,1000px)}
-.abi{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
-.abi .line span{margin-right:auto;font-variant-numeric:tabular-nums}
-.abi-scroll{max-height:44vh;overflow:auto;border:1px solid var(--line);border-radius:13px}
-.abi table{border-spacing:0;width:100%;text-align:left;font:13px/1.55 ui-monospace,monospace;min-width:570px}
-.abi :is(td,th){padding:10px;vertical-align:top;border-bottom:1px solid var(--line)}
-.abi th{position:sticky;top:0;background:var(--soft);font:650 14px var(--body)}
-.abi td:nth-child(-n+2){white-space:nowrap}
-.abi td:nth-child(3){width:26%}
-.abi summary,.abi a{color:var(--strong);cursor:pointer;font-weight:650}
-.abi code,.abi a{display:block;margin-top:6px}
-.abi tr:hover{background:var(--soft)}
+#pick-files,
+#routes button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+  padding: 9px 13px;
+  font-weight: 650;
+  background: var(--paper);
+}
+#pick-files {
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 14px 8px 10px 0;
+}
+.route-hint {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 14px 0 10px;
+  font-size: 14px;
+  color: var(--hint);
+}
+#routes:not([hidden]) {
+  margin-top: 15px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 14px;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+#routes strong {
+  font-size: 14px;
+  flex: 1 1 70%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#routes button:nth-child(3),
+#pick-files:hover,
+#routes button:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+.file-hover main {
+  outline: 3px dashed var(--orange);
+  outline-offset: 4px;
+}
+dialog:has(.abi) {
+  width: min(96vw, 1000px);
+}
+.abi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.abi .line span {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.abi-scroll {
+  max-height: 44vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.abi table {
+  border-spacing: 0;
+  width: 100%;
+  text-align: left;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+  min-width: 570px;
+}
+.abi :is(td, th) {
+  padding: 10px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.abi th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  font: 650 14px var(--body);
+}
+.abi td:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+.abi td:nth-child(3) {
+  width: 26%;
+}
+.abi summary,
+.abi a {
+  color: var(--strong);
+  cursor: pointer;
+  font-weight: 650;
+}
+.abi code,
+.abi a {
+  display: block;
+  margin-top: 6px;
+}
+.abi tr:hover {
+  background: var(--soft);
+}

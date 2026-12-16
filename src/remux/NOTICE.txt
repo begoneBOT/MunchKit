@@ -1,0 +1,12 @@
+Mediabunny 1.66.8
+Copyright (c) 2026-present, Vanilagy and contributors
+Mozilla Public License, version 2.0 (MPL-2.0)
+
+The offline video remux worker includes a bundled, minified subset of
+Mediabunny. The upstream source files are unmodified. The corresponding
+source is available in the src/ folder of this exact package archive.
+https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz
+
+That archive includes LICENSE and the original source notices.
+Mediabunny source remains under the Mozilla Public License, version 2.0.
+https://www.mozilla.org/en-US/MPL/2.0/

@@ -1,0 +1,4 @@
+#work .pictures-canvas {
+  border-radius: 0;
+  background: repeating-conic-gradient(#bfc1c5 0 25%, #ededed 0 50%) 0/16px 16px;
+}

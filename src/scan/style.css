@@ -1,0 +1,29 @@
+#work .scan-panel {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#work .scan-panel[open],
+#work .scan-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.scan-panel summary {
+  font-weight: 650;
+}
+#work .scan-edit,
+#work .scan-result,
+#work .scan-footer {
+  border-radius: 0;
+  outline: 1px solid var(--line);
+}
+#work .scan-edit {
+  touch-action: none;
+  cursor: crosshair;
+}
+.scan-video {
+  width: 100%;
+  max-height: 300px;
+  background: #0b0b11;
+}

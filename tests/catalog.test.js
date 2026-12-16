@@ -1,3 +1,4 @@
+import catalog from "./catalog.json" with { type: "json" };
 import test from "node:test";
 import assert from "node:assert/strict";
 import { app } from "./helpers.js";
@@ -6,7 +7,7 @@ import { unzipSync, strFromU8 } from "fflate";
 test("Every catalog card opens a working form and discards it on close", async (t) => {
   const { q, open, titles } = app(t);
   const tools = titles();
-  assert.equal(tools.length, 37);
+  assert.deepEqual(tools, catalog);
   assert.equal(new Set(tools).size, tools.length);
   for (const title of tools) {
     open(title);

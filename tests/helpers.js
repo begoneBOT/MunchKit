@@ -18,7 +18,13 @@ export function app(t, preferences = {}) {
     beforeParse(w) {
       for (const [name, value] of Object.entries(preferences))
         w.localStorage.setItem("munchkit-" + name, JSON.stringify(value));
-      Object.assign(w, { TextEncoder, TextDecoder, Blob });
+      Object.assign(w, {
+        TextEncoder,
+        TextDecoder,
+        Blob,
+        File,
+        DecompressionStream,
+      });
       Object.defineProperty(w, "crypto", { value: crypto });
       w.HTMLDialogElement.prototype.showModal = function () {
         this.open = true;
@@ -28,13 +34,48 @@ export function app(t, preferences = {}) {
         this.dispatchEvent(new w.Event("close"));
       };
       // QRCode uses a pixel buffer. Exercise its renderer without native canvas.
-      w.HTMLCanvasElement.prototype.getContext = () => ({
-        createImageData: (x, y) => ({ data: new Uint8ClampedArray(x * y * 4) }),
-        clearRect() {},
-        putImageData({ data }) {
-          pixels = data;
-        },
-      });
+      w.HTMLCanvasElement.prototype.getContext = function () {
+        return {
+          canvas: this,
+          createImageData: (x, y) => ({
+            data: new Uint8ClampedArray(x * y * 4),
+          }),
+          // Render-free canvas for the backdrop, icon and signature previews.
+          // Pixel outputs are exercised separately in desktop browsers.
+          clearRect() {},
+          scale() {},
+          translate() {},
+          rotate() {},
+          rect() {},
+          strokeText() {},
+          fill() {},
+          setTransform() {},
+          resetTransform() {},
+          save() {},
+          restore() {},
+          fillRect() {},
+          beginPath() {},
+          closePath() {},
+          clip() {},
+          roundRect() {},
+          arc() {},
+          fillText() {},
+          stroke() {},
+          moveTo() {},
+          lineTo() {},
+          drawImage() {},
+          createLinearGradient: () => ({ addColorStop() {} }),
+          createRadialGradient: () => ({ addColorStop() {} }),
+          measureText: () => ({
+            width: 5,
+            actualBoundingBoxAscent: 4,
+            actualBoundingBoxDescent: 1,
+          }),
+          putImageData({ data }) {
+            pixels = data;
+          },
+        };
+      };
       w.URL.createObjectURL = (blob) => {
         downloads.push({ blob });
         return "blob:test";

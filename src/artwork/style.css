@@ -1,0 +1,10 @@
+#work .art-canvas {
+  border-radius: 0;
+  background: repeating-conic-gradient(#dedede 0 25%, #fafafa 0 50%) 0/16px 16px;
+  outline: 1px solid var(--line);
+}
+#work .art-code {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}

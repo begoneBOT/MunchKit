@@ -11,13 +11,35 @@ test("file suggestions keep input order and separate batches by signature", asyn
     );
   assert.deepEqual((await suggest([pdf, pdf])).names, [
     "Merge PDFs",
+    "Interleave PDFs",
+    "Compare PDFs",
+    "Inspect PDFs",
+    "Compare files",
+    "Duplicate files",
+    "Batch rename",
     "Zip files",
   ]);
   assert.ok((await suggest([pdf])).names.includes("Extract PDF pages"));
-  assert.deepEqual((await suggest([pdf, png])).names, ["Zip files"]);
+  assert.deepEqual((await suggest([pdf, png])).names, [
+    "Compare files",
+    "Duplicate files",
+    "Batch rename",
+    "Zip files",
+  ]);
   assert.equal((await suggest([png])).names[0], "Image compressor");
   assert.deepEqual((await suggest([png, png])).names, [
     "Photos to PDF",
+    "Document scanner",
+    "Image and PDF OCR",
+    "ID card to PDF",
+    "Compare images",
+    "Photo layouts",
+    "Photos to reel",
+    "GIF maker",
+    "Batch image converter",
+    "Compare files",
+    "Duplicate files",
+    "Batch rename",
     "Zip files",
   ]);
   assert.ok(
@@ -39,7 +61,7 @@ test("router reads at most 12 bytes per file and skips very large files", async 
       throw Error("read");
     },
   };
-  assert.deepEqual((await suggest([file])).names, ["MunchTag"]);
+  assert.deepEqual((await suggest([file])).names, ["MunchTag", "Hex viewer"]);
   await assert.rejects(suggest([file, file]), /120 MiB/);
   let reads = 0;
   const small = {
