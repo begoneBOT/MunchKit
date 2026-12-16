@@ -125,12 +125,46 @@ export function enhancedImage(img, prediction, factor = 3) {
   ctx.putImageData(rgba, 0, 0);
   return canvas;
 }
+// Blend RGB alone. Drawing a second semi-transparent layer over the first
+// would make the edges of transparent artwork more opaque as detail rises.
+export function mixDetail(base, enhanced, amount) {
+  if (base.length !== enhanced.length || !(amount >= 0 && amount <= 100))
+    throw Error("Invalid detail setting.");
+  const strength = amount / 100;
+  for (let i = 0; i < base.length; i += 4) {
+    for (let c = i; c < i + 3; c++)
+      base[c] += (enhanced[c] - base[c]) * strength;
+  }
+  return base;
+}
+
+export function detailExport(canvas, original, enhanced, amount) {
+  if (amount === 100) return enhanced;
+  const w = (canvas.width = enhanced.width);
+  const h = (canvas.height = enhanced.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw Error("Use a smaller photo.");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(original, 0, 0, w, h);
+  if (amount === 0) return canvas;
+  const detail = enhanced.getContext("2d");
+  // Keep scratch space below 4 MiB even for a 16 megapixel result.
+  const step = Math.max(1, Math.floor(500000 / w));
+  for (let y = 0; y < h; y += step) {
+    const count = Math.min(step, h - y);
+    const base = ctx.getImageData(0, y, w, count);
+    mixDetail(base.data, detail.getImageData(0, y, w, count).data, amount);
+    ctx.putImageData(base, 0, y);
+  }
+  return canvas;
+}
+
 export function compareDetail(
   canvas,
   mode,
   original,
   enhanced,
-  { x = 50, y = 50, split = 50 } = {},
+  { x = 50, y = 50, split = 50, amount = 100 } = {},
 ) {
   const w = enhanced.width,
     h = enhanced.height;
@@ -142,24 +176,46 @@ export function compareDetail(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("Could not show the enhanced picture.");
   ctx.imageSmoothingQuality = "high";
-  if (mode === 0) return ctx.drawImage(enhanced, 0, 0, targetW, targetH);
-  const dx = Math.floor(((targetW - w) * (mode === 3 ? x : 50)) / 100),
-    dy = Math.floor(((targetH - h) * (mode === 3 ? y : 50)) / 100);
-  if (mode !== 3)
-    return ctx.drawImage(mode === 1 ? enhanced : original, dx, dy, w, h);
-  // Two disjoint clips keep transparent areas from blending. Draw only on
-  // the preview surface, never on the full-resolution export.
+  const dx =
+      mode === 0
+        ? 0
+        : Math.floor(((targetW - w) * (mode === 3 ? x : 50)) / 100),
+    dy =
+      mode === 0
+        ? 0
+        : Math.floor(((targetH - h) * (mode === 3 ? y : 50)) / 100);
+  const paint = (source) =>
+    ctx.drawImage(
+      source,
+      dx,
+      dy,
+      mode === 0 ? targetW : w,
+      mode === 0 ? targetH : h,
+    );
+  if (mode === 2) return paint(original);
+  // Adjust the preview only. Keep the original inference result intact so
+  // repeated slider changes never compound and never rerun the model.
+  if (amount === 0) paint(original);
+  else {
+    paint(enhanced);
+    if (amount !== 100) {
+      const detail = ctx.getImageData(0, 0, targetW, targetH);
+      ctx.clearRect(0, 0, targetW, targetH);
+      paint(original);
+      const base = ctx.getImageData(0, 0, targetW, targetH);
+      mixDetail(base.data, detail.data, amount);
+      ctx.putImageData(base, 0, 0);
+    }
+  }
+  if (mode !== 3) return;
   const divider = Math.round((targetW * split) / 100);
-  for (const [source, left, width] of [
-    [original, 0, divider],
-    [enhanced, divider, targetW - divider],
-  ]) {
-    if (!width) continue;
+  if (divider) {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left, 0, width, targetH);
+    ctx.rect(0, 0, divider, targetH);
     ctx.clip();
-    ctx.drawImage(source, dx, dy, w, h);
+    ctx.clearRect(0, 0, divider, targetH);
+    paint(original);
     ctx.restore();
   }
   if (divider > 0 && divider < targetW) {

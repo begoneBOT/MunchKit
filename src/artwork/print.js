@@ -361,6 +361,7 @@ function mount({
   const hide = (el, hidden) => (el.parentElement.hidden = hidden);
   function controls() {
     recenter.disabled = check.disabled = !image;
+    save.disabled = !image || save.hasAttribute("aria-busy");
     hide(format, !single());
     hide(quality, !jpeg());
     settings.hidden = dims.hidden = caption.hidden = only();
@@ -483,7 +484,7 @@ function mount({
       report(e);
     }
   }
-  function refresh() {
+  function refresh(event) {
     version++;
     cache = null;
     drag = null;
@@ -492,6 +493,13 @@ function mount({
     measure.textContent = "";
     controls();
     status();
+    // Page presets can change the canvas aspect ratio. Lay out the new
+    // preview now so a click can't land where Download was one frame ago.
+    if (event?.target?.tagName === "SELECT") {
+      clearTimeout(previewTimer);
+      render();
+      return;
+    }
     previewTimer ??= setTimeout(render, 30);
   }
   async function prepare(exporting) {
@@ -509,27 +517,38 @@ function mount({
       p = plan,
       img = image;
     const valid = () => here() && id === version;
+    const attached = () => here() && img === image;
+    const filename = "print-photo." + (p.jpeg ? "jpg" : "png");
     try {
+      let result = cache;
       if (!cache) {
         measure.classList.remove("print-error");
         measure.textContent = "Checking exact size…";
         const prior = running;
         if (!prior || prior.id !== id) {
-          const promise = (async () => {
+          // A size check can become a requested download while encoding.
+          // Keep that snapshot across edits, but release it on close or
+          // file replacement. Only the current version may update Preview.
+          const job = { id, requested: exporting };
+          const needed = () => valid() || (job.requested && attached());
+          job.promise = (async () => {
             if (prior) await prior.promise.catch(() => {});
-            if (!valid()) return null;
+            if (!needed()) return null;
             const full = document.createElement("canvas");
             try {
               draw(full, img, p, false);
-              return await encodePhoto(full, p, valid);
+              return await encodePhoto(full, p, needed);
             } finally {
               full.width = 0;
             }
           })();
-          running = { id, promise };
+          running = job;
         }
-        const result = await running.promise;
-        if (!valid() || !result) return;
+        if (exporting) running.requested = true;
+        result = await running.promise;
+        if (!result || !attached()) return;
+        if (exporting) download(filename, result.blob);
+        if (!valid()) return;
         cache = result;
         // Let the displayed crop reflect the compression used for the file.
         if (p.jpeg && p.W * p.H <= 2000000) {
@@ -550,8 +569,8 @@ function mount({
           }
           if (!valid()) return;
         }
-      }
-      const { blob, quality: used } = cache;
+      } else if (exporting) download(filename, result.blob);
+      const { blob, quality: used } = result;
       const kb = blob.size / 1000;
       measure.textContent =
         kb.toFixed(3) +
@@ -562,12 +581,10 @@ function mount({
         (p.jpeg
           ? " · Quality " + used + (used < 25 ? " (low)" : "")
           : " · PNG");
-      if (exporting) {
-        download("print-photo." + (p.jpeg ? "jpg" : "png"), blob);
-        status(summary.textContent + " · " + measure.textContent);
-      }
+      if (exporting) status(summary.textContent + " · " + measure.textContent);
     } catch (e) {
       if (valid()) report(e);
+      else if (exporting && attached()) status(e.message, true);
     } finally {
       if (running?.id === id) running = null;
     }

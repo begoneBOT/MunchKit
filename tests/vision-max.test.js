@@ -13,11 +13,18 @@ import manifest from "../src/vision/max.json" with { type: "json" };
 import * as compact from "../src/vision/pin.js";
 import { enhanceRGB, mergeRGB } from "../src/vision/detail.js";
 import { fitSource, refineMatte, preserveGroup } from "../src/vision/refine.js";
-import { checkDimensions } from "../src/vision/upscale.js";
+import {
+  checkDimensions,
+  detailExport,
+  mixDetail,
+} from "../src/vision/upscale.js";
 import {
   boxes,
+  combineDetections,
   detectionCount,
   inputChannels,
+  placeDetections,
+  scanWindows,
 } from "../src/vision/inference.js";
 import { verifyVision } from "../src/vision/engine.js";
 
@@ -108,6 +115,151 @@ test("Large detectors decode 8400 candidate rows, clip and remove duplicate boxe
   assert.throws(() => boxes(candidates, 1024, 600, 512));
 });
 
+test("Small object scans cover both axes in at most 16 overlapping crops plus the whole image", () => {
+  assert.deepEqual(scanWindows(880, 390), [
+    { x: 0, y: 0, width: 640, height: 390 },
+    { x: 240, y: 0, width: 640, height: 390 },
+  ]);
+  const edges = [
+    1, 639, 640, 641, 1120, 1121, 2080, 2081, 4000, 4472, 6000, 7840, 8192,
+  ];
+  for (const width of edges)
+    for (const height of edges) {
+      if (width * height > 20_000_000) continue;
+      const windows = scanWindows(width, height);
+      const label = width + "×" + height;
+      if (Math.max(width, height) <= 640) {
+        assert.deepEqual(windows, [], label);
+        continue;
+      }
+      assert.ok(windows.length >= 2 && windows.length <= 16, label);
+      // At native scale every further crop can advance by at most 480 px.
+      const needed = (n) => 1 + Math.max(0, Math.ceil((n - 640) / 480));
+      const native = needed(width) * needed(height);
+      if (native <= 16) {
+        assert.equal(windows.length, native, label);
+        assert.equal(windows[0].width, Math.min(640, width), label);
+        assert.equal(windows[0].height, Math.min(640, height), label);
+      }
+      function axis(key, size, length) {
+        const span = windows[0][size];
+        const starts = [...new Set(windows.map((r) => r[key]))].sort(
+          (a, b) => a - b,
+        );
+        assert.equal(starts[0], 0, label);
+        assert.equal(starts.at(-1) + span, length, label);
+        assert.ok(Number.isInteger(span) && span > 0, label);
+        assert.ok(
+          windows.every((r) => r[size] === span && Number.isInteger(r[key])),
+          label,
+        );
+        for (let i = 1; i < starts.length; i++)
+          assert.ok(
+            starts[i - 1] + span - starts[i] >= Math.floor(span / 4),
+            label,
+          );
+        return starts;
+      }
+      const xs = axis("x", "width", width);
+      const ys = axis("y", "height", height);
+      // Check the interior of the grid for gaps and duplicate views.
+      assert.equal(windows.length, xs.length * ys.length, label);
+      for (const x of xs)
+        for (const y of ys)
+          assert.ok(
+            windows.some((r) => r.x === x && r.y === y),
+            label,
+          );
+    }
+});
+
+test("Crop seams drop partial labels while all four original image edges remain valid", () => {
+  const hit = (x, y) =>
+    Object.freeze({
+      x,
+      y,
+      width: 20,
+      height: 20,
+      label: "clock",
+      confidence: 0.9,
+    });
+  const edges = Object.freeze([
+    hit(0, 0),
+    hit(620, 620),
+    hit(5, 200),
+    hit(200, 5),
+    hit(615, 200),
+    hit(200, 615),
+  ]);
+  const inside = hit(6, 614);
+  const view = Object.freeze({ x: 240, y: 160, width: 640, height: 640 });
+  assert.deepEqual(placeDetections(edges, null, 1200, 900), edges);
+  assert.deepEqual(placeDetections([...edges, inside], view, 1200, 900), [
+    hit(246, 774),
+  ]);
+  assert.deepEqual(placeDetections(edges, { ...view, x: 0, y: 0 }, 880, 800), [
+    hit(0, 0),
+    hit(5, 200),
+    hit(200, 5),
+  ]);
+  assert.deepEqual(placeDetections(edges, view, 880, 800), [
+    hit(860, 780),
+    hit(855, 360),
+    hit(440, 775),
+  ]);
+});
+
+test("A downsampled crop returns full-resolution coordinates and merges with the whole-image prediction", () => {
+  const scores = new Float32Array(8400 * 85);
+  scores.set([10, 15, 0, 0, 1, 0.875]);
+  const view = { x: 320, y: 480, width: 1280, height: 1280 };
+  const local = boxes(scores, view.width, view.height, 640);
+  const placed = placeDetections(local, view, 2000, 2000);
+  assert.deepEqual(placed, [
+    {
+      x: 472,
+      y: 712,
+      width: 16,
+      height: 16,
+      label: "person",
+      confidence: 0.875,
+    },
+  ]);
+  assert.equal(local[0].x, 152);
+  assert.equal(local[0].y, 232);
+  const whole = { ...placed[0], x: 474, confidence: 0.75 };
+  assert.deepEqual(
+    combineDetections(Object.freeze([whole, ...placed]), true),
+    placed,
+  );
+});
+
+test("Only near-identical related labels merge across views before the top 100 are chosen", () => {
+  const hit = (label, confidence, x = 0) =>
+    Object.freeze({ label, confidence, x, y: 0, width: 100, height: 100 });
+  for (const [a, b] of [
+    ["cat", "dog"],
+    ["bus", "truck"],
+    ["motorcycle", "bicycle"],
+  ]) {
+    const low = hit(a, 0.6);
+    const high = hit(b, 0.8, 5);
+    const hits = Object.freeze([low, high]);
+    assert.deepEqual(combineDetections(hits), [high, low]);
+    assert.deepEqual(combineDetections(hits, true), [high]);
+    const nearby = hit(a, 0.7, 20);
+    assert.deepEqual(combineDetections([nearby, high], true), [high, nearby]);
+  }
+  const rider = hit("person", 0.9),
+    bike = hit("bicycle", 0.7);
+  assert.deepEqual(combineDetections([bike, rider], true), [rider, bike]);
+  const many = Array.from({ length: 110 }, (_, i) =>
+    hit("person", 0.4 + i / 200, i * 110),
+  );
+  const repeated = Object.freeze(many.flatMap((item) => [item, item]));
+  assert.deepEqual(combineDetections(repeated, true), many.slice(10).reverse());
+});
+
 test("Fixed brightness and guided alpha preserve flat mattes and sharp color boundaries", () => {
   const rgb = inputChannels(Uint8Array.of(50, 0, 0, 255), false, true);
   assert.ok(Math.abs(rgb[0] - (50 / 255 - 0.485) / 0.229) < 1e-5);
@@ -151,6 +303,80 @@ test("2× accepts full HD and bounds the result below 16 megapixels", () => {
   ])
     assert.throws(() => checkDimensions(w, h, 2));
   assert.throws(() => checkDimensions(40, 30, 8));
+});
+
+test("AI detail mixes only RGB and never changes the saved prediction or soft edge alpha", () => {
+  const base = new Uint8ClampedArray([
+    4, 208, 120, 0, 36, 200, 60, 97, 4, 100, 248, 255,
+  ]);
+  const enhanced = new Uint8ClampedArray([
+    4, 208, 120, 0, 116, 120, 220, 255, 244, 0, 8, 64,
+  ]);
+  const before = enhanced.slice();
+  const blend = (amount) => mixDetail(base.slice(), enhanced, amount);
+  assert.deepEqual(blend(0), base);
+  const quarter = blend(25);
+  assert.deepEqual(
+    [...quarter],
+    [4, 208, 120, 0, 56, 180, 100, 97, 64, 75, 188, 255],
+  );
+  assert.deepEqual(
+    [...blend(100)],
+    [4, 208, 120, 0, 116, 120, 220, 97, 244, 0, 8, 255],
+  );
+  assert.deepEqual(blend(25), quarter);
+  assert.deepEqual(enhanced, before);
+  for (const amount of [-1, 101, NaN, Infinity])
+    assert.throws(() => blend(amount), /detail/);
+  assert.throws(() => mixDetail(base, enhanced.subarray(4), 25), /detail/);
+});
+
+test("Partial AI detail exports include the last short strip and skip blending at the endpoints", () => {
+  const width = 2000,
+    height = 501;
+  const original = {},
+    writes = [],
+    reads = [];
+  const pixels = (value, w, h) => ({
+    data: new Uint8ClampedArray(w * h * 4).fill(value),
+  });
+  const enhanced = {
+    width,
+    height,
+    getContext: () => ({
+      getImageData(x, y, w, h) {
+        reads.push([x, y, w, h]);
+        return pixels(240, w, h);
+      },
+    }),
+  };
+  const scratch = {
+    getContext: () => ({
+      drawImage(...args) {
+        assert.deepEqual(args, [original, 0, 0, width, height]);
+      },
+      getImageData: (x, y, w, h) => pixels(80, w, h),
+      putImageData({ data }, x, y) {
+        writes.push([x, y, width, data.length / (width * 4)]);
+        assert.deepEqual([...data.slice(-4)], [120, 120, 120, 80]);
+      },
+    }),
+  };
+  assert.equal(detailExport(null, original, enhanced, 100), enhanced);
+  assert.equal(detailExport(scratch, original, enhanced, 0), scratch);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  assert.equal(detailExport(scratch, original, enhanced, 25), scratch);
+  assert.deepEqual([scratch.width, scratch.height], [width, height]);
+  assert.deepEqual(writes, reads);
+  assert.ok(writes.length > 1);
+  let row = 0;
+  for (const [x, y, w, h] of writes) {
+    assert.deepEqual([x, y, w], [0, row, width]);
+    assert.ok(h > 0 && w * h * 8 < 4 * 1024 ** 2);
+    row += h;
+  }
+  assert.equal(row, height);
 });
 
 const ort = {

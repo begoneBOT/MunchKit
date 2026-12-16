@@ -60,6 +60,7 @@ dialog:has(.art-print) {
   cursor: grabbing;
 }
 .print-size {
+  min-height: 1lh;
   color: var(--strong);
 }
 .print-error {

@@ -1,7 +1,14 @@
 import * as pin from "./pin.js";
 import { verifiedBytes } from "../packs.js";
 import { unzipSync } from "fflate";
-import { detectionCount } from "./inference.js";
+import {
+  boxes,
+  combineDetections,
+  detectionCount,
+  placeDetections,
+  prepare,
+  scanWindows,
+} from "./inference.js";
 import { checkDimensions, enhanceTiles } from "./upscale.js";
 import { enhanceRGB } from "./detail.js";
 import { fitSource, refineMatte } from "./refine.js";
@@ -36,19 +43,28 @@ function workerBody(ort, upscale, correct) {
           self.postMessage({ done, total }),
         );
       } else {
-        const feeds = {
-          [session.inputNames[0]]: new ort.Tensor("float32", input, [
-            1,
-            3,
-            size,
-            size,
-          ]),
-        };
+        let view = input;
         const output = session.outputNames[0];
-        const result = await session.run(feeds, [output]);
-        values = result[output].data.slice();
-        if (!values.every(Number.isFinite))
-          throw Error("Invalid model output.");
+        for (let i = 0; i <= data.extra; i++) {
+          const tensor = new ort.Tensor("float32", view, [1, 3, size, size]);
+          const result = await session.run(
+            { [session.inputNames[0]]: tensor },
+            [output],
+          );
+          values = result[output].data.slice();
+          tensor.dispose?.();
+          result[output].dispose?.();
+          if (!values.every(Number.isFinite))
+            throw Error("Invalid model output.");
+          if (i === data.extra) break;
+          // Keep a single model session. Request one view at a time, sending
+          // the previous prediction back before allocating the next input.
+          const next = new Promise((resolve) => {
+            self.onmessage = (event) => resolve(event.data);
+          });
+          self.postMessage({ view: i, values }, [values.buffer]);
+          view = await next;
+        }
         // BiRefNet emits logits, whereas the compact model emits probabilities.
         if (cutout && data.max)
           for (let i = 0; i < values.length; i++)
@@ -64,12 +80,19 @@ function workerBody(ort, upscale, correct) {
   };
 }
 
-function start(pack, kind, image, progress, { level = 2, cpu = false } = {}) {
+function start(
+  pack,
+  kind,
+  image,
+  progress,
+  { level = 2, cpu = false, scan } = {},
+) {
   const spec = profile(kind, level);
   const { size, width, height, input } = image;
   const scale = kind === "upscale",
     detect = kind === "detect";
   const factor = image.factor ?? spec.factor;
+  const regions = detect && spec.max && scan ? scanWindows(width, height) : [];
   if (scale) {
     if (spec.max ? ![2, 4].includes(factor) : factor !== 3)
       throw Error("Invalid enlargement scale.");
@@ -172,6 +195,8 @@ function start(pack, kind, image, progress, { level = 2, cpu = false } = {}) {
         );
         instance = worker = new Worker(source);
         worker.onerror = worker.onmessageerror = failed;
+        let index = 0;
+        const predictions = [];
         worker.onmessage = ({ data }) => {
           if (worker !== instance || stopped) return;
           if (data.failure) return failed();
@@ -179,7 +204,32 @@ function start(pack, kind, image, progress, { level = 2, cpu = false } = {}) {
             resetTimer();
             progress?.(data.done || 0, data.total || 0, gpu ? "GPU" : "CPU");
           } else if (data.values?.length !== expected) failed();
-          else resolve(data.values);
+          else if (!detect) resolve(data.values);
+          else {
+            const region = regions[index - 1];
+            const found = boxes(
+              data.values,
+              region?.width ?? width,
+              region?.height ?? height,
+              size,
+            );
+            predictions.push(...placeDetections(found, region, width, height));
+            if (index === regions.length) {
+              resolve(
+                regions.length ? combineDetections(predictions, true) : found,
+              );
+              return;
+            }
+            if (data.view !== index) return failed();
+            try {
+              const next = prepare(scan, true, size, regions[index++]).input;
+              resetTimer();
+              progress?.(index, regions.length + 1, gpu ? "GPU" : "CPU");
+              worker.postMessage(next, [next.buffer]);
+            } catch (e) {
+              reject(e);
+            }
+          }
         };
         resetTimer();
         // Retain input for a possible GPU retry. Never detach cached runtime bytes.
@@ -188,6 +238,7 @@ function start(pack, kind, image, progress, { level = 2, cpu = false } = {}) {
             wasm,
             model,
             ...image,
+            extra: regions.length,
             gpu,
             cutout: kind === "cutout",
             max: spec.max,

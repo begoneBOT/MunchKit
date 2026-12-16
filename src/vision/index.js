@@ -4,12 +4,13 @@ import {
   prepareRGB,
   enhancedImage,
   compareDetail,
+  detailExport,
 } from "./upscale.js";
 import { preserveGroup } from "./refine.js";
 import { verifyVision } from "./engine.js";
 import * as pin from "./pin.js";
 import { packLink } from "../packs.js";
-import { boxes, prepare, opacity } from "./inference.js";
+import { prepare, opacity, scanWindows } from "./inference.js";
 import { maxLink, profile } from "./max-pack.js";
 import { checkSize } from "../pictures/index.js";
 
@@ -205,6 +206,14 @@ export function registerVision(kit) {
           options,
         );
         if (upscale) quality.selectedIndex = 1;
+        const scan = detect
+          ? field(
+              "Scan",
+              ["Whole image", "Include small objects"],
+              undefined,
+              options,
+            )
+          : null;
         const scaleChoice = upscale
           ? field("Output scale", ["4×", "2×"], undefined, options)
           : null;
@@ -238,6 +247,7 @@ export function registerVision(kit) {
             verified = null;
             pack.value = "";
             quality.selectedIndex = upscale ? 1 : 0;
+            if (scan) scan.selectedIndex = 0;
             if (scaleChoice) scaleChoice.selectedIndex = preferredScale = 0;
             acceleration.selectedIndex = 0;
             discardResult();
@@ -336,7 +346,9 @@ export function registerVision(kit) {
             (color.parentElement.hidden = mode.value !== "Solid fill");
         }
         const tune = row();
-        tune.hidden = upscale;
+        const strength = upscale
+          ? slider("AI detail", 0, 100, 100, tune)
+          : null;
         const cutoff = upscale
           ? null
           : detect
@@ -382,7 +394,9 @@ export function registerVision(kit) {
             const full = document.createElement("canvas");
             try {
               if (!upscale) draw(full);
-              const blob = await encode(upscale ? data : full);
+              const blob = await encode(
+                upscale ? detailExport(full, img, data, +strength.value) : full,
+              );
               if (here())
                 download(
                   upscale
@@ -422,7 +436,7 @@ export function registerVision(kit) {
         }
         note(
           upscale
-            ? "Use Compare detail to check for invented detail. The PNG keeps transparency and always contains the full enlargement."
+            ? "AI detail changes the saved PNG. Try 25% for a softer photo or 100% for crisp graphics. Compare detail shows the difference. Check faces and small type before saving."
             : detect
               ? "Find up to 100 objects in 80 categories. Check the labels. JSON uses original pixels measured from the top left."
               : "Inspect fine edges and hair. White on the mask marks what you keep.",
@@ -440,12 +454,14 @@ export function registerVision(kit) {
           if (!img) throw Error("Choose a photo first.");
           if (upscale && data) {
             const split = mode.selectedIndex === 3;
+            tune.hidden = mode.selectedIndex === 2;
             compare.hidden = !split;
             canvas.style.cursor = split ? "ew-resize" : "";
             compareDetail(canvas, mode.selectedIndex, img, data, {
               x: +left.value,
               y: +top.value,
               split: +divider.value,
+              amount: +strength.value,
             });
             left.parentElement.hidden = data.width <= canvas.width;
             top.parentElement.hidden = data.height <= canvas.height;
@@ -457,7 +473,9 @@ export function registerVision(kit) {
               data.width +
               " × " +
               data.height +
-              " px" +
+              " px · Saves full image at " +
+              strength.value +
+              "% AI detail" +
               (split
                 ? " · Standard on the left, enhanced on the right. Drag to compare."
                 : "");
@@ -550,6 +568,17 @@ export function registerVision(kit) {
                 : " · Runs locally. Large images can take several minutes."
               : "");
           acceleration.parentElement.hidden = !max;
+          if (scan) {
+            const count =
+              max && img ? scanWindows(img.width, img.height).length : 0;
+            scan.parentElement.hidden = !count;
+            if (count)
+              info.textContent += scan.selectedIndex
+                ? " Whole photo and " +
+                  count +
+                  " overlapping close-ups. Check for repeated labels."
+                : " Try Include small objects for distant subjects.";
+          }
           if (upscale) {
             scaleChoice.parentElement.hidden = !max;
             if (img && !max && quality.options[2].disabled)
@@ -575,6 +604,7 @@ export function registerVision(kit) {
           progress.hidden = stage.hidden = cancel.hidden = true;
           clearPack.disabled = quality.disabled = acceleration.disabled = false;
           if (scaleChoice) scaleChoice.disabled = false;
+          if (scan) scan.disabled = false;
         }
         function discardResult() {
           clearTimeout(pending);
@@ -583,6 +613,8 @@ export function registerVision(kit) {
           if (upscale) {
             compare.hidden = true;
             canvas.style.cursor = "";
+            strength.value = 100;
+            strength.oninput();
             for (const el of [divider, left, top]) {
               el.value = 50;
               el.oninput();
@@ -610,7 +642,7 @@ export function registerVision(kit) {
           img?.close?.();
           img = null;
           discardResult();
-          if (upscale) describeModel();
+          if (upscale || detect) describeModel();
           canvas.width = 0;
           canvas.hidden = true;
           caption.textContent = "";
@@ -635,7 +667,10 @@ export function registerVision(kit) {
             if (upscale) {
               checkDimensions(img.width, img.height, 2);
               describeModel();
-            } else checkSize(img.width, img.height);
+            } else {
+              checkSize(img.width, img.height);
+              if (detect) describeModel();
+            }
             draw(canvas);
           } catch (e) {
             if (here() && fileId === token) {
@@ -720,18 +755,25 @@ export function registerVision(kit) {
                   " · " +
                   processor +
                   (total
-                    ? " · Tile " + done + " of " + total
+                    ? detect
+                      ? " · View " + (done + 1) + " of " + total
+                      : " · Tile " + done + " of " + total
                     : " · Analyzing…"),
                 done,
                 total,
               );
             },
-            { level: spec.level, cpu: acceleration.selectedIndex === 1 },
+            {
+              level: spec.level,
+              cpu: acceleration.selectedIndex === 1,
+              scan: scan?.selectedIndex === 1 ? img : null,
+            },
           ));
           activity("Loading " + spec.name + "…");
           cancel.hidden = false;
           clearPack.disabled = quality.disabled = acceleration.disabled = true;
           if (scaleChoice) scaleChoice.disabled = true;
+          if (scan) scan.disabled = true;
           try {
             const values = await current.output;
             if (!here() || current !== analysis) return;
@@ -756,11 +798,7 @@ export function registerVision(kit) {
               }
             }
             if (here() && analysis === current) {
-              data = upscale
-                ? enhancedImage(img, values, spec.factor)
-                : detect
-                  ? boxes(values, img.width, img.height, spec.size)
-                  : values;
+              data = upscale ? enhancedImage(img, values, spec.factor) : values;
               draw(canvas);
               actions.hidden = true;
               status(spec.name + " · " + processor + " · Done." + comparison);

@@ -1,0 +1,44 @@
+#phone-account {
+  white-space: nowrap;
+  min-height: 42px;
+}
+dialog:has(.mk-phone) {
+  width: min(460px, 94vw);
+}
+.mk-phone {
+  display: grid;
+  gap: 16px;
+}
+.mk-phone button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.mk-phone .line button {
+  min-height: 42px;
+}
+.mk-phone input[type="password"] {
+  letter-spacing: 0.3em;
+}
+@media (max-width: 840px) {
+  nav:has(#phone-account) .privacy {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  nav:has(#phone-account) {
+    height: auto;
+    min-height: 65px;
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+  nav:has(#phone-account) .signature {
+    display: none;
+  }
+  nav:has(#phone-account) .logo {
+    margin-right: auto;
+  }
+  #phone-account {
+    padding: 8px;
+    font-size: 14px;
+  }
+}

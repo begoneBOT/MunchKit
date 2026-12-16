@@ -1,4 +1,5 @@
 import { saveTarget, needsWebPZip } from "./downloads.js";
+import { mountPhone } from "./phone.js";
 import { packLink } from "./packs.js";
 import * as visionPack from "./vision/pin.js";
 import { maxLink } from "./vision/max-pack.js";
@@ -2072,6 +2073,7 @@ function saveOffline() {
     }),
   );
 }
+if (MUNCHKIT_PHONE) mountPhone(kit, openTool, offlineShell);
 $("#offline").onclick = saveOffline;
 $("#about").onclick = () =>
   openTool({

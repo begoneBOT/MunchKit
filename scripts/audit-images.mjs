@@ -117,8 +117,11 @@ async function readDownload(action) {
     await item.delete();
   }
 }
-async function save(name) {
-  const { bytes, name: file } = await readDownload(() => click(name));
+async function save(name, afterClick) {
+  const { bytes, name: file } = await readDownload(async () => {
+    await click(name);
+    await afterClick?.();
+  });
   const again = $("#save-result");
   assert.equal(await again.getAttribute("download"), file);
   const retry = await readDownload(() => again.click());
@@ -883,9 +886,9 @@ check(
 );
 check(
   104,
-  "Checked crop controls, file size, JPEG and PNG density and A4, Letter, DPI-only layouts.",
+  "Checked crop controls, density, page sizes, stable targets and a delayed Letter export while switching to DPI only.",
   async () => {
-    await unavailable("Check size", "Recenter");
+    await unavailable("Check size", "Recenter", "Download JPEG");
     await imageInput();
     await field("zoom").press("End");
     await drag();
@@ -909,9 +912,33 @@ check(
     await set("dpi", 72);
     await select("output", "A4");
     await png(595, 842);
+    await page.evaluate(() => {
+      window.holdEncode = true;
+    });
     await select("output", "Letter");
-    await png(612, 792);
-    await select("output", "Set DPI only");
+    // The encoder may already be measuring the Letter file when the user
+    // clicks Save. Changing settings must not swallow or replace that file.
+    const letter = await save("Download PNG", async () => {
+      await page.waitForFunction(() => !!window.resumeEncode);
+      const position = await field("output").evaluate((el) => {
+        const top = () =>
+          document
+            .querySelector(".print-preview button")
+            .getBoundingClientRect().top;
+        el.value = "Set DPI only";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        const summary = document.querySelector(".print-preview output");
+        const result = { top: top(), size: summary.textContent };
+        window.resumeEncode();
+        window.resumeEncode = null;
+        return result;
+      });
+      assert.match(position.size, /^320 × 200 px/);
+      await renderFrame();
+      const top = (await button("Download PNG").boundingBox()).y;
+      assert.ok(Math.abs(position.top - top) < 2, "Download moved after edit");
+    });
+    await readImage(letter, 612, 792);
     await png();
   },
 );

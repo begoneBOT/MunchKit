@@ -27,33 +27,115 @@ export function inputChannels(rgba, detect, fixedRange = false) {
   }
   return floats;
 }
-export function prepare(bitmap, detect, size = detect ? SIDE : MASK) {
+export function prepare(bitmap, detect, size = detect ? SIDE : MASK, crop) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw Error("Image preparation failed.");
-  const ratio = size / Math.max(bitmap.width, bitmap.height);
-  const w = detect ? Math.max(1, Math.floor(bitmap.width * ratio)) : size;
-  const h = detect ? Math.max(1, Math.floor(bitmap.height * ratio)) : size;
+  const { width, height } = crop || bitmap;
+  const { x = 0, y = 0 } = crop || {};
+  const ratio = size / Math.max(width, height);
+  const w = detect ? Math.max(1, Math.floor(width * ratio)) : size;
+  const h = detect ? Math.max(1, Math.floor(height * ratio)) : size;
   ctx.fillStyle = detect ? "#727272" : "#fff";
   ctx.fillRect(0, 0, size, size);
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(bitmap, 0, 0, w, h);
+  ctx.drawImage(bitmap, x, y, width, height, 0, 0, w, h);
   const input = inputChannels(
     ctx.getImageData(0, 0, size, size).data,
     detect,
     size !== MASK,
   );
   canvas.width = 0;
-  return { size, input };
+  return { size, input, width, height };
+}
+
+// Use all of a 640 px model input even on a panorama. Neighboring views
+// overlap by at least a quarter so a small object can cross a crop boundary.
+// Always keep the first, whole-picture pass for large objects and context.
+export function scanWindows(width, height) {
+  const length = Math.max(width, height);
+  if (length <= 640) return [];
+  // Spend the same bounded view budget on a long strip or a square photo.
+  // Prefer native 640 px crops when they cover the scene in <= 16 views.
+  const count = (size, span) =>
+    1 + Math.max(0, Math.ceil((size - span) / (0.75 * span)));
+  let span;
+  for (let n = 16; n >= 4; n--) {
+    span = Math.max(640, Math.ceil(length / (1 + (n - 1) * 0.75)));
+    if (count(width, span) * count(height, span) <= 16) break;
+  }
+  function positions(size) {
+    if (size <= span) return [0];
+    const distance = size - span;
+    const gaps = count(size, span) - 1;
+    return Array.from({ length: gaps + 1 }, (_, i) =>
+      Math.round((i * distance) / gaps),
+    );
+  }
+  const result = [];
+  for (const y of positions(height))
+    for (const x of positions(width))
+      result.push({
+        x,
+        y,
+        width: Math.min(span, width),
+        height: Math.min(span, height),
+      });
+  return result;
+}
+
+export function placeDetections(found, view, width, height) {
+  if (!view) return found;
+  // A crop through an object can produce false partial boxes. Reject only
+  // artificial crop edges. True image edges may be the end of the object.
+  const margin = Math.round(Math.max(view.width, view.height) / 100);
+  return found
+    .filter(
+      (item) =>
+        !(view.x > 0 && item.x < margin) &&
+        !(view.y > 0 && item.y < margin) &&
+        !(
+          view.x + view.width < width &&
+          item.x + item.width > view.width - margin
+        ) &&
+        !(
+          view.y + view.height < height &&
+          item.y + item.height > view.height - margin
+        ),
+    )
+    .map((item) => ({ ...item, x: item.x + view.x, y: item.y + view.y }));
 }
 const clamp = (v, max) => Math.max(0, Math.min(max, v));
-function matches(a, b) {
-  if (a.label !== b.label) return false;
+function matches(a, b, multi) {
+  const same = a.label === b.label;
+  if (!same && !multi) return false;
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
   if (w <= 0 || h <= 0) return false;
-  return (w * h) / (a.width * a.height + b.width * b.height - w * h) > 0.45;
+  const overlap = (w * h) / (a.width * a.height + b.width * b.height - w * h);
+  if (same) return overlap > 0.45;
+  // A closer view may revise a label (e.g. car vs truck). Suppress only
+  // near-identical boxes within a family. Keep a rider and bike separate.
+  return (
+    overlap > 0.8 &&
+    [
+      [
+        "cat",
+        "dog",
+        "bird",
+        "horse",
+        "sheep",
+        "cow",
+        "elephant",
+        "bear",
+        "zebra",
+        "giraffe",
+      ],
+      ["car", "truck", "bus"],
+      ["bicycle", "motorcycle"],
+    ].some((group) => group.includes(a.label) && group.includes(b.label))
+  );
 }
 export function detectionCount(size) {
   return (size / 32) ** 2 * 21;
@@ -97,10 +179,13 @@ export function boxes(values, width, height, inputSize = SIDE) {
         });
       }
   }
-  candidates.sort((a, b) => b.confidence - a.confidence);
+  return combineDetections(candidates);
+}
+export function combineDetections(candidates, multi = false) {
+  const sorted = [...candidates].sort((a, b) => b.confidence - a.confidence);
   const result = [];
-  for (const item of candidates) {
-    if (!result.some((prev) => matches(prev, item))) result.push(item);
+  for (const item of sorted) {
+    if (!result.some((prev) => matches(prev, item, multi))) result.push(item);
     if (result.length === 100) break;
   }
   return result;

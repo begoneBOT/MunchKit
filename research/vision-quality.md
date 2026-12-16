@@ -27,6 +27,19 @@ Natural finished faster on both examples and had the smallest error. Texture rem
 
 The workers reflect source edges, process overlapping tiles, discard the margins and correct color drift against the source twice. In 2× mode they integrate four predicted samples before rounding. A full HD test produced a 3840 × 2160 PNG. The browser retry matched the original export byte for byte.
 
+### How much detail to keep
+
+The **AI detail** slider mixes the predicted colors with a standard browser enlargement. It leaves the original resampled alpha in place. A test in Chrome compared downloads from the 12 pet photos listed below. We trimmed up to two pixels at the bottom and right for exact division by three, shrank each image using high-quality canvas smoothing, then compared the outputs on the same reference grid as above.
+
+| Enlargement | Mean PSNR across 12 photos |
+| --- | ---: |
+| Compact Quick 3× | 24.21 dB |
+| Natural 4× at 100% | 26.08 dB |
+| Browser only at 4×, slider at 0% | 27.19 dB |
+| Natural 4× at 25% | **27.38 dB** |
+
+Natural at 100% improved on Quick for all 12 photos, though it also introduced texture. The 25% setting had the lowest pixel error in nine cases. The standard 4× enlargement won the other three. We tried several settings on these same examples when choosing the 25% suggestion. Treat it as a starting point. The 100% setting is still available as the default. Switching back to it reproduced the original 4× download byte for byte on every photo.
+
 ### Cutouts
 
 The [PyMatting lemur](https://github.com/pymatting/pymatting/tree/6d5c4a6bed0e5672abac0bad078e594423ffe4fd/data/lemur) includes a reference opacity mask. We compared unedited PNG exports at the original 680 × 440 resolution. Mean absolute error uses a zero-to-one opacity scale. The transition column includes only pixels with reference opacity between 0.02 and 0.98. Overlap is intersection over union after thresholding both masks at 0.5.
@@ -58,6 +71,14 @@ The sample IDs were `boxer_16`, `chihuahua_165`, `pug_183`, `english_setter_1`, 
 ### Object labels
 
 On [YOLOX’s street photo](https://github.com/Megvii-BaseDetection/YOLOX/blob/6ddff4824372906469a7fae2dc3206c7aa4bbaee/assets/dog.jpg), all three detectors found the dog and bicycle. Both larger detectors called the pickup a truck. Quick labeled it a car. On the [banana photo](https://commons.wikimedia.org/wiki/File:Banana-Single.jpg) all three produced a banana label. The tests used a 35% threshold and inspected downloaded JSON. A model score is not an accuracy estimate. The larger models retain the same 80 classes.
+
+### Small objects in wide images
+
+**Include small objects** reuses one detector session. It analyzes the whole picture, then processes overlapping crops one by one. The app maps each box into the original coordinates and suppresses duplicates. A box cut off by an interior crop edge is discarded. Boxes at the actual edges of the photo can survive. The original whole-image path is the faster default.
+
+We placed the street and banana examples along with four pet photos onto two gray test canvases. We tracked eight specific targets per fixture, counting a located object separately from a correct class. At a 35% threshold, YOLOX-X found three of eight locations in the 2560 × 1440 composite and one of eight in the 3200 × 860 panorama in a single pass. The optional scan found all eight in each. It labeled the pickup a car on the panorama. These were deliberately small, isolated targets used during development. The test does not measure general detection accuracy.
+
+The offline browser check also places two clocks near opposite edges, stops a scan, restarts and checks their positions in the downloaded JSON. Both the CPU and graphics runs in Chrome returned two clock boxes without duplicates.
 
 ## Running locally
 

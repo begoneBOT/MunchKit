@@ -1,4 +1,5 @@
 import { verifyNarration } from "./scripts/build-narration.mjs";
+import { phoneConfig, phonePage } from "./scripts/phone-build.mjs";
 import { buildMedia } from "./scripts/build-legacyvideo.mjs";
 import { buildContainers } from "./scripts/build-containers.mjs";
 import { buildPDFSecure } from "./scripts/build-pdfsecure.mjs";
@@ -9,8 +10,10 @@ import {
   writeFileSync as write,
   readdirSync as ls,
 } from "node:fs";
+const phone = phoneConfig(process.env);
 const out = await build({
   entryPoints: ["src/app.js"],
+  define: { MUNCHKIT_PHONE: String(!!phone) },
   bundle: true,
   minify: true,
   write: false,
@@ -32,6 +35,7 @@ let css = (
   await transform(
     [
       "style",
+      ...(phone ? ["phone"] : []),
       "study/study",
       "study/capture",
       "study/print",
@@ -182,7 +186,7 @@ notices =
     .replace(/[ \t]+$/gm, "")
     .trimEnd() + "\n";
 write("docs/credits.txt", notices);
-const html = read("src/page.html", "utf8")
+const html = phonePage(read("src/page.html", "utf8"), phone)
   .replace("<!--PACKS-->", () => packs.join("\n"))
   .replace("/*CSS*/", () => css)
   .replace("<!--ART-->", () => read("src/box.svg", "utf8"))

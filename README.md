@@ -54,8 +54,8 @@ Save the packs you want before going offline. Choose the downloaded file in the 
 Download **MunchKit-Vision-Max.pack** above and keep the file intact. Open one of the three image tools in the current version of MunchKit. Choose a photo, select the pack and wait for verification. You can switch tools without reselecting the pack. **Forget pack** releases it from the tab. Older offline HTML copies need an update to recognize Max.
 
 - **Background remover** runs a second check at Maximum detail. Compare **Main subject** with **Keep more** if part of a group is missing. **Mask** shows exactly where the model would keep pixels. Review hair and gaps against a solid fill.
-- **Object detector** offers three model sizes, the same 80 categories and a score threshold. Download labeled PNGs or JSON with coordinates in the original picture.
-- **Upscale image** starts with Natural. Compare Texture if you want a different reconstruction. Use **2×** for a 1920 × 1080 photo to get 3840 × 2160. Inputs can be up to 4 MP and 3200 px per side at 2×, or 1 MP and 1600 px per side at 3× and 4×. Select **Compare detail** and drag the divider. Use the position sliders to check edges and small type before saving. Upscaling can invent detail.
+- **Object detector** offers three model sizes, the same 80 categories and a score threshold. For photos longer than 640 pixels, select **Maximum detail** or **Balanced**, then **Scan → Include small objects**. This checks the full scene and up to 16 overlapping close-ups. It can take longer, particularly on CPU. Check labels and repeated objects before downloading the PNG or JSON. Coordinates refer to the original picture.
+- **Upscale image** starts with Natural. Compare Texture if you want a different reconstruction. Use **2×** for a 1920 × 1080 photo to get 3840 × 2160. Inputs can be up to 4 MP and 3200 px per side at 2×, or 1 MP and 1600 px per side at 3× and 4×. Select **Compare detail** and drag the divider. **AI detail** changes the full PNG without rerunning the model. Try 25% for photos, 100% for graphics or 0% for the browser’s standard enlargement. The divider and position sliders affect only the preview. Check faces and small type before saving. Upscaling can invent detail.
 
 Automatic processing tries the graphics processor when available. Choose CPU only if needed. Quick uses the compact models. The page reads the selected file in slices and keeps inference local. See [quality measurements and model sources](research/vision-quality.md).
 
@@ -176,7 +176,9 @@ Switch between passwords and passphrases. Adjust character groups, minimum count
 
 ## Privacy and limits
 
-The hosted page loads from GitHub Pages. Optional downloads and external reference links open only when you choose them. Tools process files in the tab. The app has no backend, tracking, cloud inference or file uploads. Theme, favorites and recent tool names use browser storage when available. Files you export and text you copy are under your control.
+The hosted page loads from GitHub Pages. Optional downloads and external reference links open only when you choose them. Every tool works without an account. Tools process files in the tab, with no tracking, cloud inference or file uploads. Theme, favorites and recent tool names use browser storage when available. Files you export and text you copy are under your control.
+
+Phone sign-in is off by default. On a configured hosted build, **Sign in → Send code** shares your number with Supabase and its SMS provider to find or create an account and text a code. **Verify and sign in** sends the code to Supabase. The app checks that the returned session belongs to the confirmed number. Signing in does not sync files or progress. MunchKit keeps the session in memory until expiry, reload or sign-out. **Account → Sign out** also requests [revocation of the current session](https://supabase.com/docs/guides/auth/signout). It leaves other sessions and local work alone.
 
 Use trusted files. Keep originals and check the new copies. Most operations accept at most 120 MiB total. Individual tools can impose smaller limits. Private or local-file browsing can limit persistent storage.
 
@@ -184,7 +186,7 @@ Use trusted files. Keep originals and check the new copies. Most operations acce
 
 The [study module guide](src/study/README.md) describes the data model and browser checks.
 
-PDF, audio, animation and image engines are embedded as compressed resources. The app unpacks them on demand. Network connections are blocked by the content security policy. The normal build assembles OCR from pinned npm assets and verifies prebuilt optional downloads against checked-in digests.
+PDF, audio, animation and image engines are embedded as compressed resources. The app unpacks them on demand. The default build and saved offline copies block network connections through the content security policy. The normal build assembles OCR from pinned npm assets and verifies prebuilt optional downloads against checked-in digests.
 
 Use Node.js 24 or newer and npm.
 
@@ -201,6 +203,16 @@ Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKi
 For the full desktop check, run `npm run audit:desktop`. It writes a separate temporary report directory and verifies one workflow record for each catalog entry, plus the home screen and a resize test in nine window sizes. Use `MK_BROWSERS=chromium,webkit,firefox` to run it in all three engines. Input devices, speech, clipboard and print dialogs use isolated fixtures. Exports use the browsers’ actual file downloads. Test the large optional pack separately with `npm run audit:vision -- /path/to/MunchKit-Vision-Max.pack`. Set `AUDIT_ALL_LEVELS=1` to exercise every model or `AUDIT_CPU=1` for the CPU path. On a WebGPU desktop, `AUDIT_RECOVERY=1` also checks a one-byte change to a test copy and recovery from a simulated graphics failure.
 
 To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
+
+### Optional hosted phone sign-in
+
+Run `MK_BROWSERS=chromium,webkit,firefox npm run audit:phone` to exercise a temporary configured build against a simulated provider, including wrong codes, sign-out and saving the app while signed in. The check intercepts network requests, sends no texts and leaves the public build unchanged.
+
+1. Use a dedicated, approved project with [Supabase phone authentication](https://supabase.com/docs/guides/auth/phone-login), SMS delivery and six-digit codes. Require verification and disable automatic phone confirmation. Set provider-side rate limits, abuse controls and spending limits before public use. The browser cooldown alone cannot prevent SMS abuse. The current UI has no third-party CAPTCHA widget. Keep the feature disabled if the project requires one.
+2. Set `MUNCHKIT_SUPABASE_REF` to the 20-character project reference and `MUNCHKIT_SUPABASE_PUBLISHABLE_KEY` to the [publishable key](https://supabase.com/docs/guides/getting-started/api-keys) beginning with `sb_publishable_` in the build environment. Both are public in the resulting HTML. Keep SMS credentials and server keys with the provider.
+3. Run `npm run build` and `npm test`. The optional build allows connections only to the project's HTTPS `/auth/v1/` path. It shows the control on the top-level `https://begonebot.github.io/MunchKit/` and `https://munchai.com/kit/` paths, including their `index.html` files. Test the second address offline with `MK_PHONE_SITE=portfolio MK_BROWSERS=chromium,webkit,firefox npm run audit:phone`. The tests use simulated responses. Verify delivery and sign-out with an approved provider setup before release. To restore the default build, unset both variables and rebuild.
+
+Browser storage is separate for each site. To move a MunchRecall set, use **Save set** on the original site and **New set → Open file** on the other site. The file carries the cards and graded progress. Finish the current answer before exporting. Run `npm run audit:transfer` in desktop Chrome to check this offline. It also reloads halfway through a review and checks that the original and unrelated sets are intact.
 
 ## Credits
 

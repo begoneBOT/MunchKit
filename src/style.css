@@ -262,6 +262,11 @@ footer {
     transform 0.15s,
     border-color 0.15s;
 }
+/* Removing a favorite shortens the grid. Keep real row heights here so
+   WebKit doesn't move the next star between pointer down and release. */
+main:has([data-tab="1"][aria-pressed="true"]) .card {
+  content-visibility: visible;
+}
 .card:hover {
   transform: translateY(-3px);
   border-color: var(--hint);

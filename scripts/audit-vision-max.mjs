@@ -34,22 +34,57 @@ await audit(
     const photo = q("#work input[type=file]").first();
     const packPicker = q('#work [accept=".pack"]');
     const status = q("#status");
-    async function pattern(width = 57, height = 39) {
+    async function pattern(width = 57, height = 39, clocks = false) {
       const payload = await page.evaluate(
-        ({ width, height }) => {
+        ({ width, height, clocks }) => {
           const canvas = document.createElement("canvas");
           canvas.width = width;
           canvas.height = height;
           const ctx = canvas.getContext("2d");
           ctx.fillStyle = "#246abc";
           ctx.fillRect(4, 4, width - 8, height - 8);
+          // Keep a deliberate translucent edge even on browsers that use
+          // nearest-neighbor samples at the boundary of opaque artwork.
+          ctx.fillStyle = "#246abc80";
+          ctx.fillRect(2, 4, 2, height - 8);
           ctx.fillStyle = "#fa7756";
           ctx.beginPath();
           ctx.arc(width * 0.5, height * 0.5, height * 0.3, 0, Math.PI * 2);
           ctx.fill();
+          if (clocks) {
+            // Each clock belongs to a different close-up. The right one
+            // checks the offset from the crop back into the original PNG.
+            ctx.fillStyle = "#dfdcd3";
+            ctx.fillRect(0, 0, width, height);
+            for (const x of [112, width - 112]) {
+              ctx.save();
+              ctx.translate(x, height / 2);
+              ctx.beginPath();
+              ctx.arc(0, 0, 78, 0, 2 * Math.PI);
+              ctx.fillStyle = "white";
+              ctx.fill();
+              ctx.lineWidth = 9;
+              ctx.strokeStyle = ctx.fillStyle = "#16191a";
+              ctx.stroke();
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.font = "bold 15px sans-serif";
+              for (let n = 1; n <= 12; n++) {
+                const angle = (n * Math.PI) / 6;
+                ctx.fillText(n, 59 * Math.sin(angle), -59 * Math.cos(angle));
+              }
+              ctx.lineWidth = 5;
+              ctx.beginPath();
+              ctx.moveTo(-29, -18);
+              ctx.lineTo(0, 0);
+              ctx.lineTo(41, -25);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
           return canvas.toDataURL("image/png").split(",")[1];
         },
-        { width, height },
+        { width, height, clocks },
       );
       await photo.setInputFiles({
         name: "test.png",
@@ -101,6 +136,203 @@ await audit(
         );
       }
       return out;
+    }
+    async function checkDetail(enhanced) {
+      const amount = q("#work [name=ai-detail]");
+      assert.equal(await amount.inputValue(), "100");
+      await menu("Show").selectOption("Standard center");
+      assert.ok(await amount.isHidden());
+      const reference = await q("#work canvas").evaluate(
+        (canvas) => canvas.toDataURL().split(",")[1],
+      );
+      await menu("Show").selectOption("Full result");
+      const save = async (value) => {
+        await amount.fill(String(value));
+        assert.equal(await amount.inputValue(), String(value));
+        assert.ok(
+          await q("#work p")
+            .filter({ hasText: " " + value + "% AI detail" })
+            .isVisible(),
+        );
+        return png("Download 4× PNG", 228, 156, true);
+      };
+      const zero = await save(0);
+      const quarter = await save(25);
+      const restored = await save(100);
+      assert.ok(
+        restored.equals(enhanced),
+        "Restoring 100% changed the original 4× result",
+      );
+      const stats = await page.evaluate(
+        async (files) => {
+          const [standard, base, mixed, ai] = await Promise.all(
+            files.map(async (encoded) => {
+              const image = new Image();
+              image.src = "data:image/png;base64," + encoded;
+              await image.decode();
+              const canvas = document.createElement("canvas");
+              canvas.width = image.width;
+              canvas.height = image.height;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(image, 0, 0);
+              return ctx.getImageData(0, 0, image.width, image.height).data;
+            }),
+          );
+          let soft = 0,
+            changed = 0,
+            maxError = 0;
+          for (let i = 0; i < base.length; i += 4) {
+            const alpha = base[i + 3];
+            if (mixed[i + 3] !== alpha || ai[i + 3] !== alpha)
+              throw Error("Detail changed alpha at pixel " + i / 4);
+            if (alpha > 0 && alpha < 255) soft++;
+            // Check blend weights on opaque pixels, where decoding cannot
+            // introduce rounding from premultiplied alpha.
+            if (alpha !== 255) continue;
+            for (let j = i; j < i + 3; j++) {
+              const expected = base[j] * 0.75 + ai[j] * 0.25;
+              maxError = Math.max(maxError, Math.abs(mixed[j] - expected));
+              if (mixed[j] !== base[j] && mixed[j] !== ai[j]) changed++;
+            }
+          }
+          return {
+            standardMatches:
+              standard.length === base.length &&
+              standard.every((v, i) => v === base[i]),
+            soft,
+            changed,
+            maxError,
+          };
+        },
+        [
+          reference,
+          ...[zero, quarter, enhanced].map((bytes) => bytes.toString("base64")),
+        ],
+      );
+      assert.ok(stats.standardMatches, "0% should match standard enlargement");
+      assert.ok(stats.soft > 0, "Missing translucent edge samples");
+      assert.ok(stats.changed > 0, "25% produced no intermediate colors");
+      assert.ok(stats.maxError <= 1, "25% deviates from a quarter blend");
+      mark(
+        "4× detail 0/25/100% · " +
+          stats.soft +
+          " translucent pixels preserved · " +
+          stats.changed +
+          " intermediate channels",
+      );
+    }
+    async function detections(width, height) {
+      const data = JSON.parse(
+        await download("Download JSON", /objects\.json$/),
+      );
+      assert.equal(data.width, width);
+      assert.equal(data.height, height);
+      assert.ok(Array.isArray(data.objects) && data.objects.length <= 100);
+      assert.equal(
+        data.minimumScore,
+        Number(await q("[name=minimum-score]").inputValue()) / 100,
+      );
+      let previous = 1;
+      for (const box of data.objects) {
+        assert.ok(
+          box.label &&
+            box.confidence >= data.minimumScore &&
+            box.confidence <= previous,
+        );
+        previous = box.confidence;
+        assert.ok(
+          [box.x, box.y, box.width, box.height].every(Number.isInteger),
+        );
+        assert.ok(
+          box.x >= 0 &&
+            box.y >= 0 &&
+            box.width > 0 &&
+            box.height > 0 &&
+            box.x + box.width <= width &&
+            box.y + box.height <= height,
+        );
+      }
+      return data.objects;
+    }
+    async function smallObjects() {
+      const scan = menu("Scan");
+      const progress = q("#work progress");
+      await menu("Quality").selectOption("Maximum detail");
+      assert.ok(await scan.isHidden());
+      await pattern(880, 390, true);
+      assert.equal(await scan.inputValue(), "Whole image");
+      await menu("Quality").selectOption("Quick");
+      assert.ok(await scan.isHidden());
+      await menu("Quality").selectOption("Maximum detail");
+      if (cpu) await menu("Processing").selectOption("CPU only");
+      await scan.selectOption("Include small objects");
+      assert.ok(
+        await q("#work")
+          .getByText(/2 overlapping close-ups/)
+          .isVisible(),
+      );
+      // Stop precisely after the whole image. The next view can finish too
+      // quickly on a GPU for a Playwright round-trip between these events.
+      await q("#work button")
+        .filter({ hasText: /^Stop$/ })
+        .evaluate((button) => {
+          const bar = document.querySelector("#work progress");
+          const observer = new MutationObserver(() => {
+            if (bar.max === 3 && bar.value === 1) {
+              observer.disconnect();
+              button.click();
+            }
+          });
+          observer.observe(bar, {
+            attributes: true,
+            attributeFilter: ["value"],
+          });
+        });
+      await click("Find objects");
+      assert.ok(await scan.isDisabled());
+      await page.waitForFunction(
+        () =>
+          document.querySelector("#status.error") ||
+          document.querySelector("#status").textContent.includes("Stopped") ||
+          document.querySelector("#work [name=show]")?.offsetWidth,
+        null,
+        { timeout: 440000 },
+      );
+      assert.match(await status.textContent(), /Stopped/);
+      assert.ok(await scan.isEnabled());
+      assert.ok(await btn("Download JSON").isHidden());
+      assert.ok(await btn("Download PNG").isHidden());
+      assert.ok(await progress.isHidden());
+      mark("Stopped before the second view");
+      await run("Find objects");
+      assert.equal(await progress.getAttribute("max"), "3");
+      assert.equal(await progress.getAttribute("value"), "2");
+      await q("[name=minimum-score]").press("Home");
+      await png("Download PNG", 880, 390);
+      const boxes = await detections(880, 390);
+      const clocks = boxes.filter((box) => box.label === "clock");
+      assert.equal(clocks.length, 2, "Each drawn clock should appear once");
+      for (const x of [112, 768]) {
+        const clock = clocks.find(
+          (box) => Math.abs(box.x + box.width / 2 - x) < 20,
+        );
+        assert.ok(clock, "Missing clock at x=" + x);
+        assert.ok(Math.abs(clock.y + clock.height / 2 - 195) < 20);
+        assert.ok(
+          Math.abs(clock.width - 165) < 30 && Math.abs(clock.height - 165) < 30,
+        );
+      }
+      mark(
+        "Whole image plus two close-ups · two correctly placed clocks without duplicates",
+      );
+      await scan.selectOption("Whole image");
+      assert.ok(await btn("Download JSON").isHidden());
+      assert.ok(await btn("Download PNG").isHidden());
+      await run("Find objects");
+      assert.equal(await progress.getAttribute("value"), null);
+      await png("Download PNG", 880, 390);
+      await detections(880, 390);
+      mark("Returned to whole image");
     }
     await start("Upscale image");
     await resize(520, 400);
@@ -226,6 +458,7 @@ await audit(
         standard.equals(whole),
         "Preview settings changed the exported pixels",
       );
+      if (factor === 4) await checkDetail(whole);
     }
     if (full) {
       await menu("Quality").selectOption("Texture");
@@ -253,19 +486,7 @@ await audit(
         await run(detect ? "Find objects" : "Remove background");
         await png("Download PNG");
         if (detect) {
-          const data = JSON.parse(
-            await download("Download JSON", /objects\.json$/),
-          );
-          assert.equal(data.width, 57);
-          assert.equal(data.height, 39);
-          assert.ok(Array.isArray(data.objects));
-          for (const box of data.objects)
-            assert.ok(
-              box.x >= 0 &&
-                box.y >= 0 &&
-                box.x + box.width <= 57 &&
-                box.y + box.height <= 39,
-            );
+          await detections(57, 39);
         } else {
           await menu("Show").selectOption("Mask");
           if (level === 0) {
@@ -278,6 +499,7 @@ await audit(
         }
       }
       if (detect) {
+        await smallObjects();
         await click("Forget pack");
         assert.ok(await menu("Quality").isHidden());
         assert.ok(await packPicker.isVisible());

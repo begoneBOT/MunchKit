@@ -62,7 +62,7 @@ test("Photo editing actions only become available once there is something to cha
   const { open, all, q } = app(t);
   for (const [tool, labels] of [
     ["Social crop", ["Center", "Reset crop"]],
-    ["Print photo", ["Recenter", "Check size"]],
+    ["Print photo", ["Recenter", "Check size", "Download JPEG"]],
     ["Redact photo", ["Add mask", "Undo last mask"]],
     ["Signature studio", ["Undo", "Clear drawing"]],
   ]) {

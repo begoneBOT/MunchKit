@@ -201,8 +201,12 @@ try {
       await page.reload();
       await button('[data-tab="1"]', "Favorites");
       assert.equal(await count(), catalog.length);
-      for (let i = catalog.length - 1; i > 0; i--)
-        await q('[data-pin="' + i + '"]').click();
+      for (let i = catalog.length - 1; i > 0; i--) {
+        const pin = q('[data-pin="' + i + '"]');
+        await pin.click();
+        assert.equal(await pin.count(), 0, "Missed favorite " + catalog[i]);
+        assert.equal(await count(), i, "Favorites count after " + catalog[i]);
+      }
       assert.equal(await count(), 1);
       mark("Unfavorite in filtered list");
       await button('[data-tab="2"]', "Recent");

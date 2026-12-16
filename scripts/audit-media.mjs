@@ -295,12 +295,29 @@ function installMocks() {
   });
   // Delay only the in-flight operation under a cancellation test. Normal
   // exports run with the original browser APIs and no test timing assumptions.
-  window.slowRead = () => {
+  window.slowRead = (holdMP3) => {
     let done;
     const gate = new Promise((resolve) => (done = resolve));
     const orig = Blob.prototype.arrayBuffer,
       reader = FileReader.prototype.readAsArrayBuffer,
-      post = Worker.prototype.postMessage;
+      post = Worker.prototype.postMessage,
+      timeout = window.setTimeout;
+    // MP3 runs on the main thread with already decoded samples. Hold its
+    // first progress yield until the real Cancel click, even on a fast CPU.
+    if (holdMP3) {
+      window.setTimeout = function (fn, delay, ...args) {
+        if (
+          delay === 0 &&
+          document
+            .querySelector("#status")
+            .textContent.startsWith("Encoding MP3 ·")
+        ) {
+          window.setTimeout = timeout;
+          return timeout.call(window, () => gate.then(() => fn(...args)), 0);
+        }
+        return timeout.call(window, fn, delay, ...args);
+      };
+    }
     Blob.prototype.arrayBuffer = async function () {
       await gate;
       return orig.call(this);
@@ -315,12 +332,13 @@ function installMocks() {
       Blob.prototype.arrayBuffer = orig;
       FileReader.prototype.readAsArrayBuffer = reader;
       Worker.prototype.postMessage = post;
+      if (holdMP3) window.setTimeout = timeout;
       done();
     };
   };
 }
 async function interrupt(action, stop = "Cancel") {
-  await page.evaluate(() => window.slowRead());
+  await page.evaluate((mp3) => window.slowRead(mp3), action === "Download MP3");
   try {
     await click(action);
     await click(stop);
@@ -470,11 +488,13 @@ async function ringtone() {
   assert.ok(Number(await field("End (s)").inputValue()) < 12);
   act("Drag waveform");
   await field("Start (s)").fill("1");
-  await field("End (s)").fill("12");
+  await field("End (s)").fill("20");
   await click("Preview ringtone");
   const aac = await button("Download M4R").isVisible();
   await interrupt(aac ? "Download M4R" : "Download MP3", "Cancel export");
   assert.match(await state(), /Canceled/);
+  assert.equal(await q("#save-result").getAttribute("href"), null);
+  assert.ok(!(await button("Cancel export").isVisible()));
   await field("End (s)").fill("2");
   await click("Preview ringtone");
   await checkAudio(await saved("Download WAV"), 1, 2);
