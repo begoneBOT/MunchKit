@@ -462,3 +462,59 @@
     margin: 5px auto;
   }
 }
+/* Keep the graph and its download controls together at high zoom. */
+@container (max-width:400px), (max-height:365px) {
+  .calc:not(.calc-handheld)
+    .calc-plot:is([data-plot-mode="Graph"], [data-plot-mode="Trace"])
+    svg {
+    width: min(100%, max(144px, calc((100cqh - 137px) * 12 / 7)));
+    margin-block: 2px;
+  }
+  .calc:not(.calc-handheld) .calc-plot[data-plot-mode="Trace"] .plot-panel {
+    display: none;
+  }
+  .calc .calc-plot .plot-navigation {
+    gap: 3px;
+  }
+  .calc .calc-plot .plot-navigation button {
+    min-width: 25px;
+    min-height: 30px;
+    padding: 4px 5px;
+  }
+  .calc .calc-plot .plot-navigation button:last-child {
+    font-size: 12px;
+  }
+  #work .calc .calc-plot .plot-navigation label {
+    flex-basis: 52px;
+    min-width: 52px;
+    font-size: 11px;
+    gap: 1px;
+  }
+  #work .calc .calc-plot .plot-navigation input {
+    height: 30px;
+    padding: 3px 5px;
+    font-size: 14px;
+  }
+  .calc .calc-plot .plot-actions {
+    gap: 4px;
+    margin-bottom: 0;
+  }
+  .calc .calc-plot .plot-actions button,
+  .calc .calc-plot .calc-trace button {
+    min-height: 28px;
+    padding: 3px 5px;
+    font-size: 12px;
+  }
+  .calc .calc-plot .calc-trace {
+    margin-block: 3px;
+    gap: 4px;
+  }
+}
+@container (max-width:400px) {
+  .calc .calc-plot .plot-actions .plot-hint {
+    display: none;
+  }
+  .calc .calc-plot .plot-actions {
+    justify-content: flex-end;
+  }
+}

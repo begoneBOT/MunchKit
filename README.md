@@ -109,7 +109,7 @@ Each set can hold 500 cards, 4,000 characters per side and 8 MiB of encoded pict
 
 ## MunchCalc
 
-Open the [handheld layout](https://begonebot.github.io/MunchKit/?layout=handheld#munchcalc) for a display above the keypad, or the [wide desktop layout](https://begonebot.github.io/MunchKit/?layout=wide#munchcalc) for more room beside it. When you launch from the toolbox, Handheld opens on screens at least 960 browser pixels tall. Shorter screens start in Wide. Use the layout switch anytime. **Expand display** temporarily hides the keypad and **Show keypad** restores it.
+Open the [handheld layout](https://begonebot.github.io/MunchKit/?layout=handheld#munchcalc) for a display above the keypad, or the [wide desktop layout](https://begonebot.github.io/MunchKit/?layout=wide#munchcalc) for more room beside it. When you launch from the toolbox, Handheld opens on screens at least 960 browser pixels tall. Shorter screens start in Wide. Use the layout switch anytime. Choose Wide when browser zoom leaves fewer than 540 pixels of height. **Expand display** temporarily hides the keypad and **Show keypad** restores it.
 
 Use **Mode** for angles, graph type, precision, complex results and textbook or plain notation. The up and down arrows move between settings. Left and right pick an option. Press **Enter** to select it and **Done** to return. The **RAD / DEG** button changes the angle mode directly.
 
@@ -183,7 +183,7 @@ npm test
 
 The build bundles the source in `src/` and writes the standalone app and notices into `docs/`. Tests include synthetic PDFs and an offline DOM simulation. Publish from the main branch's docs folder on GitHub Pages. Commit generated files alongside the source.
 
-Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Install additional engines with `npx playwright-core install webkit firefox`. Use `MK_BROWSERS=chromium,webkit,firefox npm run test:browser` for all three. Tests use disposable browser contexts and synthetic files. They open every tool, check the calculator’s 50 keys at six desktop sizes in two layouts, exercise all 12 apps, switch screens during a PNG save, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input.
+Run `npm run test:browser` with desktop Chrome and the matching Playwright WebKit build installed. Install additional engines with `npx playwright-core install webkit firefox`. Use `MK_BROWSERS=chromium,webkit,firefox npm run test:browser` for all three. Tests use disposable browser contexts and synthetic files. They open every tool, check the calculator’s 50 keys at 15 desktop sizes in Wide and 10 in Handheld, exercise all 12 apps, switch screens during a PNG save, compare image exports with reference pixels, deliberately block a download and retry it, exercise two-tab study recovery and check that offline copies omit private input.
 
 To reproduce optional model packs deliberately, see [Vision](scripts/build-vision.mjs) and [Voice](scripts/build-transcript.mjs). Both support an explicit `--fetch` for pinned public assets. The [narration build](scripts/build-narration.mjs) uses the Flite speech engine and CMU US SLT voice with their licenses included. The regular build does not fetch models. OCR, vision and speech packs include their own notices.
 

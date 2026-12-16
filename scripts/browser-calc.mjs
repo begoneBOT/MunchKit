@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { checkCalculatorApps } from "./browser-calc-apps.mjs";
 
 // Hit-test the cap, both corners and the secondary legends, including the
@@ -35,7 +36,22 @@ async function hitTest(page, width, height, handheld, layer) {
     const saves = [...root.querySelectorAll(".plot-actions button")];
     for (const b of saves) {
       const r = b.getBoundingClientRect();
-      if (r.bottom > face.bottom + 1 || r.y < face.y - 1)
+      if (
+        r.bottom > face.bottom + 1 ||
+        r.y < face.y - 1 ||
+        !b.contains(
+          document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+        )
+      )
+        clipped.push(b.textContent);
+    }
+    for (const b of root.querySelectorAll(".calc-layout,.calc-expand")) {
+      const r = b.getBoundingClientRect();
+      if (
+        !b.contains(
+          document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+        )
+      )
         clipped.push(b.textContent);
     }
     return {
@@ -75,6 +91,16 @@ export async function checkCalculator({ page, open, click, exportBytes }) {
     [1366, 768],
     [1440, 960],
     [1920, 1080],
+    // The CSS pixel area available on a desktop shrinks with browser zoom.
+    [1280, 626],
+    [1093, 614],
+    [1024, 576],
+    [960, 540],
+    [853, 480],
+    [800, 450],
+    [768, 500],
+    [720, 480],
+    [640, 400],
   ]) {
     await page.setViewportSize({ width, height });
     await keys("Graph");
@@ -82,10 +108,30 @@ export async function checkCalculator({ page, open, click, exportBytes }) {
     await keys("Trace");
     await hitTest(page, width, height, false, "Trace");
     await keys("ON");
+    if (height < 640) {
+      await keys("2nd");
+      await hitTest(page, width, height, false, "2nd");
+      await keys("2nd", "Alpha");
+      await hitTest(page, width, height, false, "Alpha");
+      await keys("Alpha");
+    }
+    if (height < 540) continue;
     await click("Handheld");
     await hitTest(page, width, height, true, "Calculate");
     await click("Wide layout");
   }
+  // A completed save adds a retry link to the header. Neither the link
+  // nor the keyboard may slide below the fold as a result.
+  await keys("Graph");
+  const smallGraph = await exportBytes("Save PNG");
+  await hitTest(page, 640, 400, false, "after save");
+  const [retry] = await Promise.all([
+    page.waitForEvent("download"),
+    q("#save-result").click(),
+  ]);
+  assert.deepEqual(await readFile(await retry.path()), smallGraph);
+  await retry.delete();
+  await keys("ON");
   await page.setViewportSize({ width: 1280, height: 720 });
   // Reach degrees from the keypad without stepping through 11 decimals.
   await keys("Mode", "Down", "Down", "Right", "Enter");
